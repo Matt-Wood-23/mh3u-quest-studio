@@ -3,10 +3,12 @@
 
 * Base Game tab: the 412 village/port quests inside quest00/quest01.arc.
   Edits are kept in ./workspace and installed into your game folder
-  (the original file is backed up as .arc.orig).
-* DLC / Event tab: event quest packs (quest1..quest4 in the Cemu save
-  folder) and loose .quest files. The game lists event quests from quest1
-  and quest3 only, read from slot 1 up to the pack's number of quests.
+  (the original file is backed up as .arc.orig), and for Cha-Cha into its
+  data/mods/content folder.
+* DLC / Event tab: event quest packs (quest1..quest4 in the Cemu or
+  Cha-Cha save folder) and loose .quest files. The game lists event quests
+  from quest1 and quest3 only, read from slot 1 up to the pack's number of
+  quests.
 
 Run:  python quest_studio.py
 """
@@ -129,7 +131,9 @@ class SetupDialog(tk.Toplevel):
             "Choose the MH3U game folder that Cemu actually runs. For games "
             "installed into Cemu that is mlc01\\usr\\title\\00050000\\<id>"
             "\\content. If you also keep a loose copy of the game, add both: "
-            "installs go to every folder listed here.")).pack(anchor="w")
+            "installs go to every folder listed here. Cha-Cha (US or EU game) gets "
+            "the quests in its data\\mods\\content folder as well (the "
+            "Cha-Cha rows).")).pack(anchor="w")
         self.lb = tk.Listbox(frm, height=6, **TK_DARK)
         self.lb.pack(fill="x", pady=8)
         for p in cfg.game_dirs:
@@ -142,8 +146,10 @@ class SetupDialog(tk.Toplevel):
             side="left", padx=4)
         self.det = P.detect_game_dirs(cfg.cemu_dirs)
         if self.det:
-            ttk.Button(bf, text="Add detected Cemu install",
+            ttk.Button(bf, text="Add detected install",
                        command=self._add_detected).pack(side="left", padx=4)
+        ttk.Button(bf, text="Add Cha-Cha folder…",
+                   command=self._add_chacha).pack(side="left", padx=4)
         rf = ttk.Frame(frm)
         rf.pack(fill="x", pady=(12, 0))
         ttk.Label(rf, text="Quest region:").pack(side="left")
@@ -157,6 +163,9 @@ class SetupDialog(tk.Toplevel):
         self.info = ttk.Label(frm, foreground=MUTED, wraplength=730,
                               justify="left")
         self.info.pack(anchor="w", pady=8)
+        self.chacha_info = ttk.Label(frm, foreground=MUTED, wraplength=730,
+                                     justify="left")
+        self.chacha_info.pack(anchor="w")
         ob = ttk.Frame(frm)
         ob.pack(fill="x", side="bottom")
         ttk.Button(ob, text="Cancel", command=self.destroy).pack(side="right")
@@ -165,8 +174,26 @@ class SetupDialog(tk.Toplevel):
             self._add_detected()
         self._refresh()
 
+    CHACHA_ROW = "Cha-Cha: "      # list rows for Cha-Cha installs (not game folders)
+
     def _paths(self):
-        return [Path(self.lb.get(i)) for i in range(self.lb.size())]
+        return [Path(self.lb.get(i)) for i in range(self.lb.size())
+                if not self.lb.get(i).startswith(self.CHACHA_ROW)]
+
+    def _chacha_rows(self):
+        """{row text: the folder in the config it came from, or None when it
+        was found by itself (a running Cha-Cha, %APPDATA%\\Cha-Cha)}."""
+        added = {}
+        for d in self.cfg.cemu_dirs:
+            data = P.chacha_data_of_dir(d)
+            if data is not None:
+                added.setdefault(str(data.resolve()).lower(), d)
+        rows = {}
+        for data in P.chacha_data_dirs(self.cfg.cemu_dirs):
+            src = added.get(str(data.resolve()).lower())
+            rows[f"{self.CHACHA_ROW}{data / 'mods' / 'content'}"
+                 + ("" if src else "   (found by itself)")] = src
+        return rows
 
     def _add(self, path):
         c = P.content_dir(path)
@@ -190,11 +217,40 @@ class SetupDialog(tk.Toplevel):
         for d in self.det:
             self._add(d)
 
+    def _add_chacha(self):
+        d = filedialog.askdirectory(parent=self, title="Cha-Cha folder (the "
+                                    "one with Cha-Cha.exe in it)")
+        if not d:
+            return
+        if P.chacha_data_of_dir(d) is None:
+            messagebox.showerror("Not a Cha-Cha folder", f"{d}\n\nhas no Cha-Cha "
+                                 "data folder. Start that Cha-Cha once, then try "
+                                 "again.", parent=self)
+            return
+        if str(Path(d)).lower() not in (str(p).lower() for p in self.cfg.cemu_dirs):
+            self.cfg.cemu_dirs.append(Path(d))
+            self.cfg.save()
+        self._refresh()
+
     def _remove(self):
         s = self.lb.curselection()
-        if s:
+        if not s:
+            return
+        row = self.lb.get(s[0])
+        if row.startswith(self.CHACHA_ROW):
+            src = self._chacha_rows().get(row)
+            if src is None:
+                messagebox.showinfo(
+                    "Found by itself", "Quest Studio finds this Cha-Cha by "
+                    "itself (it is running, or it keeps its data in "
+                    "%APPDATA%\\Cha-Cha), so it can't be removed here.",
+                    parent=self)
+                return
+            self.cfg.cemu_dirs = [d for d in self.cfg.cemu_dirs if d != src]
+            self.cfg.save()
+        else:
             self.lb.delete(s[0])
-            self._refresh()
+        self._refresh()
 
     def _refresh(self):
         paths = self._paths()
@@ -208,6 +264,20 @@ class SetupDialog(tk.Toplevel):
             lines.append(f"{p}\n    title {tid or '?'}, quest regions: "
                          f"{', '.join(P.regions_in(p)) or 'none'}")
         self.info.config(text="\n".join(lines))
+        for i in reversed(range(self.lb.size())):          # Cha-Cha rows: as found now
+            if self.lb.get(i).startswith(self.CHACHA_ROW):
+                self.lb.delete(i)
+        rows = self._chacha_rows()
+        for row in rows:
+            self.lb.insert("end", row)
+        if rows and self.region.get() not in ("us", "eu"):
+            text = "Cha-Cha plays the US and EU games only: it gets no quests for this region."
+        elif rows:
+            text = ""
+        else:
+            text = ("Cha-Cha: none found. Start Cha-Cha, or use Add Cha-Cha folder…, "
+                    "to install your quests for it too.")
+        self.chacha_info.config(text=text)
 
     def _ok(self):
         paths = self._paths()
@@ -373,10 +443,16 @@ class BaseTab(ttk.Frame):
             self.tree.selection_set(keep)
             self.tree.see(keep)
 
+    def refresh_chacha(self):
+        """Cha-Cha installs found now (one started after Quest Studio counts)."""
+        if self.project:
+            self.project.set_chacha_mods(P.chacha_mods_dirs(self.app.cfg.cemu_dirs))
+
     def update_state(self):
         if not self.project:
             self.state_lbl.config(text="")
             return
+        self.refresh_chacha()
         n = sum(len(self.project.modified(p)) for p in P.PACKS)
         try:
             states = {self.project.pack_status(p) for p in P.PACKS}
@@ -450,6 +526,7 @@ class BaseTab(ttk.Frame):
         if self.editor.dirty() and messagebox.askyesno(
                 "Unsaved changes", "Save the current quest first?"):
             self.editor.save()
+        self.refresh_chacha()
         targets = []
         for p in P.PACKS:
             targets += [str(t) for t in self.project.install_targets(p)]
@@ -482,6 +559,7 @@ class BaseTab(ttk.Frame):
                 "Put the game's original quest files back? Your edits stay "
                 "in the workspace and can be installed again later."):
             return
+        self.refresh_chacha()
         done = []
         for p in P.PACKS:
             done += self.project.restore(p)
@@ -614,7 +692,7 @@ class DlcTab(ttk.Frame):
             side="left", padx=2)
         ttk.Button(bar, text="Open .quest file…",
                    command=self.open_single).pack(side="left", padx=2)
-        self.quick = ttk.Menubutton(bar, text="Cemu save packs")
+        self.quick = ttk.Menubutton(bar, text="Save packs")
         self.quick.pack(side="left", padx=8)
         self.quick_menu = tk.Menu(self.quick, tearoff=False,
                                   bg=TK_DARK["bg"], fg=TK_DARK["fg"],
@@ -641,7 +719,8 @@ class DlcTab(ttk.Frame):
         paned.pack(fill="both", expand=True)
         lf = ttk.Frame(paned)
         note = ttk.Label(lf, foreground=MUTED, justify="left", wraplength=380,
-                         text="Event quest packs live in Cemu's save folder as "
+                         text="Event quest packs live in the save folder (Cemu's or "
+                              "Cha-Cha's) as "
                               "quest1..quest4. The game's Event Quests list "
                               "reads quest1, quest2 and quest3 when the game "
                               "starts, and quest4 holds the Arena's Challenge "
@@ -685,7 +764,7 @@ class DlcTab(ttk.Frame):
         return P.cemu_save_dirs(cfg.cemu_dirs, cfg.game_dirs)
 
     def _fill_quick(self):
-        """Rebuilt each time the menu opens, so a Cemu started after Quest
+        """Rebuilt each time the menu opens, so a Cemu (or Cha-Cha) started after Quest
         Studio (e.g. a portable copy) shows up too."""
         m = self.quick_menu
         m.delete(0, "end")
@@ -704,27 +783,28 @@ class DlcTab(ttk.Frame):
                               f"({GD.PACK_ROLES[n]})",
                         command=lambda p=d / n: self._open(DlcPack, p))
         if not found:
-            m.add_command(label="(no Cemu save folder found)",
+            m.add_command(label="(no Cemu or Cha-Cha save folder found)",
                           state="disabled")
         m.add_separator()
-        m.add_command(label="Add a Cemu folder…", command=self._add_cemu)
+        m.add_command(label="Add a Cemu or Cha-Cha folder…", command=self._add_cemu)
 
     def _add_cemu(self):
-        d = filedialog.askdirectory(title="Cemu folder (the one with "
-                                          "Cemu.exe in it)")
+        d = filedialog.askdirectory(title="Cemu or Cha-Cha folder (the one "
+                                          "with Cemu.exe or Cha-Cha.exe in it)")
         if not d:
             return
-        if P.mlc_of_cemu_dir(d) is None:
-            messagebox.showerror("Not a Cemu folder", f"{d}\n\nhas no mlc01 "
-                                 "folder (looked in mlc01 and portable\\mlc01)."
-                                 " Start that Cemu once, then try again.")
+        if P.mlc_of_cemu_dir(d) is None and P.chacha_data_of_dir(d) is None:
+            messagebox.showerror("Not a Cemu or Cha-Cha folder", f"{d}\n\nhas no "
+                                 "mlc01 folder (looked in mlc01 and portable\\mlc01)"
+                                 " and no Cha-Cha data folder. Start that Cemu or "
+                                 "Cha-Cha once, then try again.")
             return
         cfg = self.app.cfg
         if str(Path(d)).lower() not in (str(p).lower() for p in cfg.cemu_dirs):
             cfg.cemu_dirs.append(Path(d))
             cfg.save()
-        self.app.status(f"Added Cemu folder {d}; its save packs are now in "
-                        f"the 'Cemu save packs' menu.")
+        self.app.status(f"Added {d}; its save packs are now in the "
+                        f"'Save packs' menu.")
 
     def open_pack(self):
         dirs = self._save_dirs()
@@ -1276,7 +1356,8 @@ class App:
     def open_project(self):
         ws = Path(self.cfg.workspace) if self.cfg.workspace else DEFAULT_WORKSPACE
         try:
-            self.project = P.Project(self.cfg.game_dirs, self.cfg.region, ws)
+            self.project = P.Project(self.cfg.game_dirs, self.cfg.region, ws,
+                                     P.chacha_mods_dirs(self.cfg.cemu_dirs))
             for p in P.PACKS:
                 self.project.ensure_pristine(p)
         except (P.ProjectError, OSError, ValueError) as e:

@@ -10,6 +10,13 @@ Installing copies the built arc over the game's arc in every configured game
 folder; the first install backs the game's file up as <pack>.arc.orig.
 Restore puts the .orig back. Cemu reads the arc at boot, so restart the
 game after installing.
+
+Cha-Cha (the native PC port; it plays the US and the European game, both on
+the US code) reads the game where it is and lays <data>/mods/content over it:
+for every Cha-Cha found, the arcs are also written to
+<data>/mods/content/nativeCafe/arc/quest/us/, an EU build with its entry
+names moved to quest\\us\\ (Restore deletes them). Its event quest packs
+are <data>/save/80000001/quest1..4.
 """
 import hashlib
 import json
@@ -94,6 +101,12 @@ def mlc_of_cemu_dir(cemu_dir):
 def running_cemu_dirs():
     """Folders of running Cemu*.exe processes, which finds portable installs
     (Windows only, no extra modules)."""
+    return running_exe_dirs(("cemu",))
+
+
+def running_exe_dirs(prefixes):
+    """Folders of running processes whose exe name starts with one of
+    `prefixes` (lowercase)."""
     if os.name != "nt":
         return []
     import ctypes
@@ -116,7 +129,7 @@ def running_cemu_dirs():
             n = wintypes.DWORD(1024)
             if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
                 exe = Path(buf.value)
-                if exe.name.lower().startswith("cemu") and exe.suffix.lower() == ".exe":
+                if exe.name.lower().startswith(tuple(prefixes)) and exe.suffix.lower() == ".exe":
                     out.append(exe.parent)
         finally:
             k32.CloseHandle(h)
@@ -153,6 +166,80 @@ def cemu_mlc_dirs(cemu_dirs=(), game_dirs=()):
     return res
 
 
+def _is_chacha_data(d):
+    return (d / "config.ini").is_file() or (d / "save").is_dir()
+
+
+def chacha_data_of_dir(d):
+    """Cha-Cha's data folder for a folder the user picked: a Cha-Cha folder
+    (Cha-Cha.exe inside; data next to it when portable.txt is there), a data
+    folder itself, or an MH3U Revival bundle (ChaCha/data). Or None."""
+    d = Path(d)
+    if (d / "Cha-Cha.exe").is_file():
+        if (d / "portable.txt").is_file():
+            return d / "data" if (d / "data").is_dir() else None
+        appdata = os.environ.get("APPDATA")
+        return Path(appdata) / "Cha-Cha" if appdata else None
+    for c in (d / "ChaCha" / "data", d):
+        if c.is_dir() and _is_chacha_data(c):
+            return c
+    return None
+
+
+def chacha_data_dirs(extra_dirs=()):
+    """Data folders of Cha-Cha installs: any running Cha-Cha, the default
+    (%APPDATA%/Cha-Cha) and folders the user added (also Cemu folders: an
+    MH3U Revival bundle keeps Cha-Cha in ChaCha/ next to its Cemu)."""
+    out = []
+    for d in list(running_exe_dirs(("cha-cha", "chacha"))) + [Path(c) for c in extra_dirs]:
+        m = chacha_data_of_dir(d)
+        if m:
+            out.append(m)
+    appdata = os.environ.get("APPDATA")
+    if appdata and _is_chacha_data(Path(appdata) / "Cha-Cha"):
+        out.append(Path(appdata) / "Cha-Cha")
+    seen, res = set(), []
+    for p in out:
+        key = str(p.resolve()).lower()
+        if p.is_dir() and key not in seen:
+            seen.add(key)
+            res.append(p)
+    return res
+
+
+def chacha_game_contents(data_dir):
+    """Content folders of the unpacked games a Cha-Cha plays (config.ini game
+    lines and its "game" folders; .wua files can't be read here)."""
+    data_dir = Path(data_dir)
+    tops = [data_dir / "game", data_dir.parent / "game"]
+    try:
+        for line in (data_dir / "config.ini").read_text(encoding="utf8",
+                                                         errors="replace").splitlines():
+            k, sep, v = line.partition("=")
+            if sep and k.strip() == "game" and v.strip():
+                tops.append(Path(v.strip()))
+    except OSError:
+        pass
+    out = []
+    for t in tops:
+        if not t.is_dir():
+            continue
+        try:
+            subs = [e for e in sorted(t.iterdir()) if e.is_dir()][:50]
+        except OSError:
+            subs = []
+        for c in [t] + subs:
+            cd = content_dir(c) if (c / "content").is_dir() or c.name == "content" else None
+            if cd and cd not in out and regions_in(cd):
+                out.append(cd)
+    return out
+
+
+def chacha_mods_dirs(extra_dirs=()):
+    """[Cha-Cha data/mods/content folder] for every Cha-Cha found."""
+    return [d / "mods" / "content" for d in chacha_data_dirs(extra_dirs)]
+
+
 def install_label(mlc):
     """Short name for a Cemu install from its mlc01 path."""
     d = Path(mlc).parent
@@ -165,13 +252,17 @@ def install_label(mlc):
 
 
 def detect_game_dirs(cemu_dirs=()):
-    """MH3U titles installed into a Cemu mlc01 (US/EU/JP)."""
+    """MH3U titles installed into a Cemu mlc01 (US/EU/JP); when there is
+    none, the game a Cha-Cha plays (unpacked only)."""
     found = []
     for mlc in cemu_mlc_dirs(cemu_dirs):
         for tid in TITLE_REGIONS:
             c = mlc / "usr" / "title" / "00050000" / tid / "content"
             if (c / "nativeCafe" / "arc" / "quest").is_dir():
                 found.append(c)
+    if not found:
+        for d in chacha_data_dirs(cemu_dirs):
+            found += [c for c in chacha_game_contents(d) if c not in found]
     return found
 
 
@@ -186,6 +277,11 @@ def cemu_save_dirs(cemu_dirs=(), game_dirs=()):
                 out += [(install_label(mlc), region.upper(), d)
                         for d in sorted(base.iterdir())
                         if d.is_dir() and (d / "quest1").exists()]
+    for data in chacha_data_dirs(cemu_dirs):         # Cha-Cha: US code, US saves
+        base = data / "save"
+        if base.is_dir():
+            out += [(f"Cha-Cha ({data})", "US", d) for d in sorted(base.iterdir())
+                    if d.is_dir() and (d / "quest1").exists()]
     return out
 
 
@@ -224,11 +320,12 @@ def _sha1(b):
 
 
 class Project:
-    def __init__(self, game_dirs, region, workspace):
+    def __init__(self, game_dirs, region, workspace, chacha_mods=()):
         if not game_dirs:
             raise ProjectError("no game folder configured")
         self.game_dirs = [Path(g) for g in game_dirs]
         self.region = region
+        self.set_chacha_mods(chacha_mods)
         self.root = Path(workspace) / region
         self._arcs = {}          # pack -> mt_arc.Arc (pristine)
 
@@ -388,26 +485,66 @@ class Project:
             return "installed"
         return "pending"
 
+    def set_chacha_mods(self, chacha_mods):
+        """The Cha-Cha data/mods/content folders to install into (Cha-Cha
+        plays the US and the European game, not the Japanese one)."""
+        self.chacha_mods = ([Path(m) for m in chacha_mods]
+                            if self.region in ("us", "eu") else [])
+
+    def chacha_targets(self, pack):
+        """Where Cha-Cha reads this arc from in place of the game's (written
+        on install, deleted on restore). Cha-Cha runs the US code for the US
+        and the European game alike, so it always reads quest/us."""
+        return [Path(m) / "nativeCafe" / "arc" / "quest" / "us" / f"{pack}.arc"
+                for m in self.chacha_mods]
+
+    def chacha_bytes(self, data):
+        """An arc of this project as Cha-Cha reads it. The European arcs hold
+        the same quests as the US ones under quest\\eu\\ entry names; Cha-Cha
+        looks them up as quest\\us\\, so an EU build gets its names moved
+        (same length, in the 80-byte entries after the 12-byte header)."""
+        if self.region == "us":
+            return data
+        b = bytearray(data)
+        old, new = b"quest\\eu\\", b"quest\\us\\"
+        for i in range(int.from_bytes(b[6:8], "big")):
+            o = 12 + i * 80
+            if b[o:o + len(old)] == old:
+                b[o:o + len(new)] = new
+        return bytes(b)
+
     def install_targets(self, pack):
         return [self.game_arc(g, pack) for g in self.game_dirs
-                if self.game_arc(g, pack).exists()]
+                if self.game_arc(g, pack).exists()] + self.chacha_targets(pack)
 
     def install(self, pack):
         p = self.build(pack)
         done = []
+        chacha = set(self.chacha_targets(pack))
         for target in self.install_targets(pack):
+            if target in chacha:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(self.chacha_bytes(p.read_bytes()))
+                done.append(target)
+                continue
             backup = target.with_suffix(".arc.orig")
             if not backup.exists():
                 shutil.copy2(target, backup)
             shutil.copy2(p, target)
             done.append(target)
-        if not done:
+        if len(done) == len(chacha):
             raise ProjectError(f"no {pack}.arc found in the game folders")
         return done
 
     def restore(self, pack):
         done = []
+        chacha = set(self.chacha_targets(pack))
         for target in self.install_targets(pack):
+            if target in chacha:
+                if target.exists():
+                    target.unlink()
+                    done.append(target)
+                continue
             backup = target.with_suffix(".arc.orig")
             if backup.exists():
                 shutil.copy2(backup, target)
@@ -417,11 +554,18 @@ class Project:
     def install_state(self, pack):
         """[(target, 'original' | 'this build' | 'modded')]"""
         pristine = _sha1(self.ensure_pristine(pack).read_bytes())
-        built = (_sha1(self.build_path(pack).read_bytes())
-                 if self.build_path(pack).exists() else None)
+        raw = (self.build_path(pack).read_bytes()
+               if self.build_path(pack).exists() else None)
+        built = _sha1(raw) if raw is not None else None
+        chacha = set(self.chacha_targets(pack))
+        chacha_built = _sha1(self.chacha_bytes(raw)) if raw is not None else None
         out = []
         for t in self.install_targets(pack):
+            if not t.exists():                  # a Cha-Cha target: nothing laid over the game
+                out.append((t, "original"))
+                continue
             h = _sha1(t.read_bytes())
+            mine = chacha_built if t in chacha else built
             out.append((t, "original" if h == pristine else
-                        "this build" if h == built else "modded"))
+                        "this build" if h == mine else "modded"))
         return out

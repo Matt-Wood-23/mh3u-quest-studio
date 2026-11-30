@@ -74,6 +74,8 @@ The Advanced section labels the intro cutscene, story step and multi-monster ord
 
    The quest region (`us` / `eu`) is picked from the game's title ID.
 
+   **Playing on [Cha-Cha](https://github.com/Matt-Wood-23/Cha-Cha-MH3U-Revival)** (the native PC port, US or EU game)? Quest Studio finds a running Cha-Cha, `%APPDATA%\Cha-Cha`, and the `ChaCha` folder of an MH3U Revival bundle whose Cemu folder it knows, and shows them as **Cha-Cha** rows in the game-folder list; **Add Cha-Cha folder…** adds another. **Install into game** then also puts your base-quest edits in Cha-Cha's `data\mods\content` folder (Cha-Cha never changes the game files), and **Restore original game files** takes them out again. If Cemu doesn't have the game installed, Quest Studio uses the game folder Cha-Cha plays.
+
 ## Editing base-game quests
 
 1. Pick a quest on the left, edit it, and click **Save quest**. Edits are saved in the `workspace` folder, not in the game yet.
@@ -84,7 +86,7 @@ The Advanced section labels the intro cutscene, story step and multi-monster ord
 
 ## Editing DLC / event quests
 
-Open a pack from **Cemu save packs** (or **Open pack…**). The menu lists the packs of every Cemu it can find (the default install and any Cemu that's running), grouped by install folder. Pick the install you actually play on, since each Cemu has its own saves. A portable Cemu that isn't running can be added with **Add a Cemu folder…**. Edit a quest and click **Save quest**. The pack file is written straight away, and a `.BACKUP` copy is made the first time. Close the game before saving.
+Open a pack from **Save packs** (or **Open pack…**). The menu lists the packs of every Cemu and Cha-Cha it can find (the default installs and any that are running), grouped by install folder. Pick the install you actually play on, since each one has its own saves. One that isn't running can be added with **Add a Cemu or Cha-Cha folder…**. Edit a quest and click **Save quest**. The pack file is written straight away, and a `.BACKUP` copy is made the first time. Close the game before saving.
 
 ![DLC tab with an event pack open](docs/dlc_tab.png)
 
