@@ -7,6 +7,8 @@ A quest editor for **Monster Hunter 3 Ultimate (Wii U)** running in Cemu. It edi
 
 No game files are included. You need your own copy of the game.
 
+**Video guide:** [Make & host custom MH3U quests online](https://youtu.be/6i1Qc2kNSzE), Quest Studio from making a quest to playing it online.
+
 It looks like the game: monster and item icons, quest scrolls, star ranks and the in-game area maps, read from your own game files the first time you open it (none of the game's art ships with the editor).
 
 ![Monsters tab: each monster's icon and difficulty, and the area map with where the hunters, the monsters and possible invaders start](docs/monsters_tab.png)
