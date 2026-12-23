@@ -2,7 +2,7 @@
 
 A quest editor for **Monster Hunter 3 Ultimate (Wii U)** running in Cemu. It edits:
 
-- **Base-game quests**: the 412 Moga Village and Port Tanzia quests in `quest00.arc` / `quest01.arc`, US and EU.
+- **Base-game quests**: the 412 Moga Village and Port Tanzia quests in `quest00.arc` / `quest01.arc`, US, EU and Japanese game.
 - **DLC / event quests**: the `quest1`–`quest4` event packs in Cemu's save folder, and loose `.quest` files. The game lists event quests from `quest1` and `quest3` (see [Which packs the game reads](#which-packs-the-game-reads)).
 
 No game files are included. You need your own copy of the game.
@@ -13,12 +13,15 @@ It looks like the game: monster and item icons, quest scrolls, star ranks and th
 
 ![Monsters tab: each monster's icon and difficulty, and the area map with where the hunters, the monsters and possible invaders start](docs/monsters_tab.png)
 
+**In six languages:** English, French, German, Italian, Spanish and Japanese, the languages of the game. It starts in Windows' language if that is one of them; pick another at the top right. Monsters, items, gear and quests have the game's own names. The rest was translated by machine and may be inaccurate; corrections are welcome (`data/lang_*.json`).
+
 ## What you can change
 
 - **Text**: name, objective, description, client and failure text, in all 5 language slots or one at a time. The game never wraps or scrolls text, so the editor warns about descriptions longer than 7 lines or lines over 39 characters.
 - **Settings**: map, time limit, star rank, fee, reward money, HR points, where hunters start (base camp or a random area, with each map's odds) and the monster rank tier (low, high or G).
 - **Supplies**: the supply crate, picked from a list that shows which quests use each crate and what sets it apart (its full contents are shown underneath), and when it arrives. You can choose everything at the start, part of it with the rest delivered on the game's random timer (3 to 15 minutes into a 50-minute quest) or after 2 minutes, or a delivery after the hunters hunt a set number of one monster. The editor spells out what the box will hold at the start and what comes later, and warns when a time limit makes the delivery uncertain.
 - **Who can join**: the rules the game enforces (HR minimum, no armor or talismans, player limit) and the requirement line shown on the quest board, which follows the rules.
+- **Small monsters** (event and arena quests): add, remove and set how often each one appears (they come back a while after they die). New ones stand where the game's own quests put that monster. Guests online get the host's. The Village and Port quests keep theirs in separate files, which aren't edited.
 - **Invaders**: whether the area is unstable, the chance of invaders, how many, and which of the game's invader lists to use (each list shows its monsters, their odds and strength, and the quests that use it). It warns about invaders that can't spawn on the quest's map. On a quest with a Qurupeco, its call brings the invader in.
 - **Objective**: hunt, capture, slay or deliver, with the target and count. A quest holds two targets at most; **Hunt all large monsters** sets up a 3–5 monster hunt the way the game's own quests do (the last one or two monsters as targets, with the monster order set).
 - **Monsters**: up to 5 large monsters. Pick the species, count, size and difficulty, how much the size varies, where it starts and its stamina (see below). **Copy from quest…** clones a monster from any base quest, which is the safest way to add one.
@@ -71,12 +74,12 @@ The Advanced section labels the intro cutscene, story step and multi-monster ord
 2. Unzip this folder anywhere.
 3. Double-click **`MH3U Quest Studio.bat`** (or run `python quest_studio.py`).
 4. On first start, choose the game folder Cemu runs:
-   - **Installed into Cemu:** `…\mlc01\usr\title\00050000\10118300\content` (US) or `…\10117200\content` (EU). **Add detected Cemu install** finds this for you.
+   - **Installed into Cemu:** `…\mlc01\usr\title\00050000\10118300\content` (US), `…\10117200\content` (EU) or `…\10104d00\content` (Japan). **Add detected Cemu install** finds this for you.
    - **Loose game folder:** the folder with `code`, `content` and `meta` inside.
 
-   The quest region (`us` / `eu`) is picked from the game's title ID.
+   The quest region (`us` / `eu` / `jp`) is picked from the game's title ID.
 
-   **Playing on [Cha-Cha](https://github.com/Matt-Wood-23/Cha-Cha-MH3U-Revival)** (the native PC port, US or EU game)? Quest Studio finds a running Cha-Cha, `%APPDATA%\Cha-Cha`, and the `ChaCha` folder of an MH3U Revival bundle whose Cemu folder it knows, and shows them as **Cha-Cha** rows in the game-folder list; **Add Cha-Cha folder…** adds another. **Install into game** then also puts your base-quest edits in Cha-Cha's `data\mods\content` folder (Cha-Cha never changes the game files), and **Restore original game files** takes them out again. If Cemu doesn't have the game installed, Quest Studio uses the game folder Cha-Cha plays.
+   **Playing on [Cha-Cha](https://github.com/Matt-Wood-23/Cha-Cha-MH3U-Revival)** (the native PC port)? Quest Studio finds a running Cha-Cha, `%APPDATA%\Cha-Cha`, and the `ChaCha` folder of an MH3U Revival bundle whose Cemu folder it knows, and shows them as **Cha-Cha** rows in the game-folder list; **Add Cha-Cha folder…** adds another. **Install into game** then also puts your base-quest edits in Cha-Cha's `data\mods\content` folder (Cha-Cha never changes the game files), and **Restore original game files** takes them out again. If Cemu doesn't have the game installed, Quest Studio uses the game folder Cha-Cha plays.
 
 ## Editing base-game quests
 
@@ -85,6 +88,18 @@ The Advanced section labels the intro cutscene, story step and multi-monster ord
 3. Start MH3U.
 
 **Restore original game files** puts the backups back. Your edits stay in the workspace, so you can install them again later. **Revert to original** undoes one quest.
+
+### The Japanese game
+
+**Monster Hunter 3G HD Ver.** works on the Base Game tab, with these differences:
+
+- Each quest has one text, in Japanese or plain English letters. Accented letters and emoji can't be saved.
+- Unless Quest Studio is in Japanese, the lists show the quests' US/EU names, and the **Text** tab shows the US/EU text next to the Japanese one, to read only. The game itself shows the Japanese text.
+- Its event quests are on the Base Game tab too. The game never reads the packs in the save folder.
+- **New event quests** need Cha-Cha for the Japanese game, or a Cemu with [MH3U Revival](https://github.com/Matt-Wood-23/mh3u-revival)'s Event Quest Fix pack switched on: pick yours under **DLC / Event Quests → Save packs → my event quests**, then **New quest…**. Each one starts as a copy of one of the game's event quests. They show up the next time the game starts. You need MH3U Revival v1.0.3 or later: older launchers remove them each time they start the game (opening the list in Quest Studio puts them back).
+- The crossover tickets and gear that the US and EU games call "DUMMY" have English names here and can be picked as rewards. The English names are those of the [MH3G Exclusive Gear](https://github.com/Matt-Wood-23/mh3g-exclusive-gear) mod.
+- On Cha-Cha, the quests go to the Japanese build (`Cha-Cha-JP.exe`).
+- Versions up to 1.4.0 edited files the Japanese game never reads, so edits made with them never showed up.
 
 ## Editing DLC / event quests
 
@@ -145,7 +160,7 @@ Run `python quest_cli.py -h` for every option.
 - Base-game quests can be edited but not added. New quests go in the event packs, which have free slots.
 - **Online, base-game quest edits must be installed by everyone in the room.** Each game builds the quest card and spawns monsters from its own files. In testing, a player without the edit saw the original quest and not the added monster. The quest also ended for everyone as soon as that player met their own, original objective.
 - **Event (DLC) quests come from the host.** Players joining an edited event quest saw the host's edited version, so only the host needs it. US and EU players can share a room.
-- Japanese version: not tested.
+- Japanese version: base-quest edits and new event quests were checked in the game on Cha-Cha and Cemu. Text longer than the Japanese game has room for is refused.
 - Arena: only Challenge quests in `quest4` were tested. Grudge Match numbers in an event pack and arena quests online have not been tried.
 - Most Category flag bits are labeled only by which quests use them. Only the HP ×0.55 bits are confirmed in the game code.
 - The invader, start-position, monster-rank and supply settings are explained from the game's code, and most were checked in-game on the US version. Not yet seen in-game: invaders online, the star-rank gate on invaders, and removing an intro cutscene (it only plays on a save that hasn't seen it). The invader lists themselves are part of the game's code, so quests can pick a list but not change one.

@@ -1,0 +1,183 @@
+{
+ "_source": "names of the MH3G Exclusive Gear mod for the slots that are DUMMY in the US/EU game and real in the Japanese one (same numbers in both)",
+ "items": {
+  "1097": "Pirate J Ticket",
+  "1098": "Armed Invitation",
+  "1435": "Legend J Ticket",
+  "1438": "Studio G Pass",
+  "1441": "Training Corps Pass",
+  "1442": "Keronian's Soul",
+  "1428": "Sword Saint's Scroll",
+  "1432": "Proof of the Mightiest",
+  "1437": "Studio Pass"
+ },
+ "gear": {
+  "5": {
+   "356": "Captain J Hat",
+   "358": "Captain J Hat",
+   "357": "Captain J Roger",
+   "359": "Captain J Roger",
+   "360": "Blue Star Lobos",
+   "362": "Blue Star Lobos",
+   "361": "Blue Star Hat",
+   "363": "Blue Star Hat",
+   "364": "Buccaneer J Hat",
+   "365": "Buccaneer J Roger",
+   "368": "Giroro Mask"
+  },
+  "1": {
+   "356": "Captain J Suit",
+   "358": "Captain J Suit",
+   "357": "Captain J Vest",
+   "359": "Captain J Vest",
+   "360": "Blue Star Suit",
+   "362": "Blue Star Suit",
+   "361": "Blue Star Vest",
+   "363": "Blue Star Vest",
+   "364": "Buccaneer J Suit",
+   "365": "Buccaneer J Jacket",
+   "368": "Booyah Jacket",
+   "369": "Booyah Jumper",
+   "372": "Armed Front Jacket",
+   "373": "Armed Front Riders",
+   "370": "MonHun Club Jacket",
+   "371": "MonHun Club Jersey",
+   "378": "Training Corps Suit",
+   "379": "Training Corps Coat"
+  },
+  "2": {
+   "347": "Captain J Gloves",
+   "349": "Captain J Gloves",
+   "348": "Captain J Cuffs",
+   "350": "Captain J Cuffs",
+   "351": "Blue Star Arms",
+   "353": "Blue Star Arms",
+   "352": "Blue Star Cuffs",
+   "354": "Blue Star Cuffs",
+   "355": "Buccaneer J Gloves",
+   "356": "Buccaneer J Cuffs"
+  },
+  "3": {
+   "351": "Captain J Coil",
+   "353": "Captain J Coil",
+   "352": "Captain J Skirt",
+   "354": "Captain J Skirt",
+   "355": "Blue Star Coil",
+   "357": "Blue Star Coil",
+   "356": "Blue Star Coat",
+   "358": "Blue Star Coat",
+   "359": "Buccaneer J Coil",
+   "360": "Buccaneer J Skirt",
+   "363": "Booyah Belt",
+   "364": "Booyah Buckle",
+   "369": "Maneuver Gear Belt",
+   "370": "Maneuver Gear Band"
+  },
+  "4": {
+   "355": "Captain J Boots",
+   "357": "Captain J Boots",
+   "356": "Captain J Pants",
+   "358": "Captain J Pants",
+   "359": "Blue Star Boots",
+   "361": "Blue Star Boots",
+   "360": "Blue Star Feet",
+   "362": "Blue Star Feet",
+   "363": "Buccaneer J Boots",
+   "364": "Buccaneer J Pants",
+   "367": "Booyah Jeans",
+   "368": "Booyah Denim",
+   "375": "Training Corps Boots",
+   "376": "Training Corps Pants"
+  },
+  "7": {
+   "131": "Houma no Tsurugi",
+   "132": "Tenma no Tsurugi"
+  },
+  "9": {
+   "133": "Demon's Visage"
+  },
+  "14": {
+   "113": "Overlord Sword",
+   "114": "Starlight Gate"
+  },
+  "18": {
+   "123": "Pirate J Edge",
+   "124": "Buccaneer J Edge"
+  }
+ },
+ "quests": {
+  "20101": {
+   "name": "Sgt. Frog: Recon Mission",
+   "objective": "Hunt a Gobul",
+   "sub_objective": "",
+   "failure": "Reward hits 0, or time\r\nexpires.",
+   "client": "Keronians in Hiding",
+   "description": "Reports say a powerful military\r\nforce is hidden in the seas around\r\nthis island to counter our invasion!\r\nI must assess its strength at once,\r\nbut I'm tied up with daily duties.\r\nI'm counting on you!"
+  },
+  "20204": {
+   "name": "JUMP: Twin Red Menaces",
+   "objective": "Hunt 2 Volvidons",
+   "sub_objective": "",
+   "failure": "Reward hits 0, or time\r\nexpires.",
+   "client": "One-Eyed Blackbeard",
+   "description": "Two red objects fell on the\r\nSandy Plains. The men I sent to\r\ninvestigate never came back, so\r\nthat's where you come in. Your\r\nreward? A ticket to becoming a\r\nreal pirate. It's a rare one!"
+  },
+  "20206": {
+   "name": "YAIBA: Wind and Thunder Gods",
+   "objective": "Hunt a Sand Barioth\r\nand a Zinogre",
+   "sub_objective": "",
+   "failure": "Reward hits 0, or time\r\nexpires.",
+   "client": "Sharp-Eyed Little Old Man",
+   "description": "I came to slay the fearsome wind\r\nand thunder wyverns, but my back\r\nchose this moment to give out!\r\nBe a dear and beat them for me.\r\nDo it and I'll hand over my\r\nsecret scroll of techniques."
+  },
+  "20207": {
+   "name": "Baki: The Demon's Genes",
+   "objective": "Hunt a Zinogre",
+   "sub_objective": "",
+   "failure": "Reward hits 0, or time\r\nexpires.",
+   "client": "13th Head of the Tokugawa",
+   "description": "Any born a hunter dreams of\r\nbeing the strongest on Earth!\r\nCome, mighty one! Grapple bare\r\nand show me your true strength!\r\nTo the victor, I shall grant\r\nthe Proof of a true warrior!"
+  },
+  "20208": {
+   "name": "Armed Front: A Man's Duel!",
+   "objective": "Hunt 2 Barroth",
+   "sub_objective": "",
+   "failure": "Reward hits 0, or time\r\nexpires.",
+   "client": "Armed Front's 7th Leader",
+   "description": "Hunt two brawler monsters. This\r\njob won't be easy, but pull it\r\noff and I'll call you a real man.\r\nLet's see if you've got what it\r\ntakes to wear our skull crest."
+  },
+  "20301": {
+   "name": "JUMP: Agnaktor Onslaught!!",
+   "objective": "Hunt 2 Agnaktor",
+   "sub_objective": "",
+   "failure": "Reward hits 0, or time\r\nexpires.",
+   "client": "One-Eyed Blackbeard",
+   "description": "A tough job for the hunters\r\namong hunters. With effort,\r\nfriendship and victory as your\r\nweapons, hunt two Agnaktor! Win\r\nand I'll give you a special\r\nticket for the great sword of a\r\nlegendary one-eyed pirate!"
+  },
+  "20304": {
+   "name": "USJ: Plesioth 3D",
+   "objective": "Hunt a Plesioth",
+   "sub_objective": "",
+   "failure": "Reward hits 0, or time\r\nexpires.",
+   "client": "Swordsman in Silver Sol",
+   "description": "USJ presents its hottest, most\r\nexciting attraction: Plesioth\r\nAdventure! A colossal body\r\nbearing down! Thrills that leap\r\nright out at you! Come join\r\nthis grand adventure!"
+  },
+  "20305": {
+   "name": "USJ: Azure Rathalos Hunt",
+   "objective": "Hunt 2 Azure Rathalos",
+   "sub_objective": "",
+   "failure": "Reward hits 0, or time\r\nexpires.",
+   "client": "Swordsman in Silver Sol",
+   "description": "USJ presents its coolest, most\r\nfantastic attraction: the Azure\r\nRathalos Show! \"Azure\" is a\r\nforeign word for blue. Even\r\nhunting has gone international!"
+  },
+  "20308": {
+   "name": "Attack on Titan: Cadet Drill",
+   "objective": "Slay a Hallowed Jhen Mohran\r\nor repel it",
+   "sub_objective": "",
+   "failure": "Reward or Dragonship Integrity\r\nhits 0, or time expires.",
+   "client": "Girl with a Big Appetite",
+   "description": "I'd love to see how your soldiers\r\n...I mean hunters, take down a\r\nbeast this size without vertical\r\nmaneuver gear. As thanks, I'll\r\ngive you materials for the\r\nspecial blades our soldiers use."
+  }
+ },
+ "_quests": "English text (our translations) of the nine event quests that are DUMMY in the US/EU game; the others' English is read from the player's own game"
+}

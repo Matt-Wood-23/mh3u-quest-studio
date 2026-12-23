@@ -25,8 +25,9 @@ import re
 import shutil
 from pathlib import Path
 
-from . import mt_arc
-from .quest_format import Quest
+from . import lang, mt_arc
+from .lang import T
+from .quest_format import Quest, QuestFormatError, STRING_FIELDS
 
 QUEST_TYPE = 0x1BBFD18E      # rQuestData (DTI hash) = 'QTDS' records
 PACKS = ("quest00", "quest01")
@@ -51,8 +52,22 @@ def content_dir(path):
     return None
 
 
+def quest_arc(content, region, pack):
+    """Where the game of `region` reads a quest arc from. The Japanese game's
+    is not in a region folder."""
+    q = Path(content) / "nativeCafe" / "arc" / "quest"
+    return (q if region == "jp" else q / region) / f"{pack}.arc"
+
+
+def packs_of(region):
+    """The Japanese game has no quest01.arc."""
+    return PACKS[:1] if region == "jp" else PACKS
+
+
 def regions_in(content):
     q = Path(content) / "nativeCafe" / "arc" / "quest"
+    if quest_arc(content, "jp", "quest00").exists():
+        return ["jp"]        # its us/ and eu/ folders are leftovers it never reads
     return sorted(d.name for d in q.iterdir()
                   if d.is_dir() and (d / "quest00.arc").exists()) if q.is_dir() else []
 
@@ -170,34 +185,49 @@ def _is_chacha_data(d):
     return (d / "config.ini").is_file() or (d / "save").is_dir()
 
 
-def chacha_data_of_dir(d):
+def _is_jp_chacha_data(d):
+    """Is this data folder the Japanese build's (Cha-Cha-JP.exe)?"""
+    if d.name == "Cha-Cha-JP" or (d.parent / "Cha-Cha-JP.exe").is_file():
+        return True
+    try:
+        with open(d / "config.ini", encoding="utf8", errors="replace") as f:
+            return f.readline().startswith("# Cha-Cha JP")
+    except OSError:
+        return False
+
+
+def chacha_data_of_dir(d, jp=False):
     """Cha-Cha's data folder for a folder the user picked: a Cha-Cha folder
     (Cha-Cha.exe inside; data next to it when portable.txt is there), a data
-    folder itself, or an MH3U Revival bundle (ChaCha/data). Or None."""
+    folder itself, or an MH3U Revival bundle (ChaCha/data). Or None.
+    jp = the build for the Japanese game (Cha-Cha-JP.exe, ChaChaJP/data)."""
     d = Path(d)
-    if (d / "Cha-Cha.exe").is_file():
+    name = "Cha-Cha-JP" if jp else "Cha-Cha"
+    if (d / f"{name}.exe").is_file():
         if (d / "portable.txt").is_file():
             return d / "data" if (d / "data").is_dir() else None
         appdata = os.environ.get("APPDATA")
-        return Path(appdata) / "Cha-Cha" if appdata else None
-    for c in (d / "ChaCha" / "data", d):
-        if c.is_dir() and _is_chacha_data(c):
+        return Path(appdata) / name if appdata else None
+    for c in (d / ("ChaChaJP" if jp else "ChaCha") / "data", d):
+        if c.is_dir() and _is_chacha_data(c) and _is_jp_chacha_data(c) == jp:
             return c
     return None
 
 
-def chacha_data_dirs(extra_dirs=()):
+def chacha_data_dirs(extra_dirs=(), jp=False):
     """Data folders of Cha-Cha installs: any running Cha-Cha, the default
     (%APPDATA%/Cha-Cha) and folders the user added (also Cemu folders: an
-    MH3U Revival bundle keeps Cha-Cha in ChaCha/ next to its Cemu)."""
+    MH3U Revival bundle keeps Cha-Cha in ChaCha/ next to its Cemu).
+    jp = the installs of the build for the Japanese game instead."""
     out = []
     for d in list(running_exe_dirs(("cha-cha", "chacha"))) + [Path(c) for c in extra_dirs]:
-        m = chacha_data_of_dir(d)
+        m = chacha_data_of_dir(d, jp)
         if m:
             out.append(m)
     appdata = os.environ.get("APPDATA")
-    if appdata and _is_chacha_data(Path(appdata) / "Cha-Cha"):
-        out.append(Path(appdata) / "Cha-Cha")
+    default = Path(appdata) / ("Cha-Cha-JP" if jp else "Cha-Cha") if appdata else None
+    if default and _is_chacha_data(default):
+        out.append(default)
     seen, res = set(), []
     for p in out:
         key = str(p.resolve()).lower()
@@ -235,9 +265,11 @@ def chacha_game_contents(data_dir):
     return out
 
 
-def chacha_mods_dirs(extra_dirs=()):
-    """[Cha-Cha data/mods/content folder] for every Cha-Cha found."""
-    return [d / "mods" / "content" for d in chacha_data_dirs(extra_dirs)]
+def chacha_mods_dirs(extra_dirs=(), region="us"):
+    """[Cha-Cha data/mods/content folder] for every Cha-Cha found that plays
+    the game of `region` (the Japanese game has a Cha-Cha of its own)."""
+    return [d / "mods" / "content"
+            for d in chacha_data_dirs(extra_dirs, region == "jp")]
 
 
 def install_label(mlc):
@@ -261,8 +293,9 @@ def detect_game_dirs(cemu_dirs=()):
             if (c / "nativeCafe" / "arc" / "quest").is_dir():
                 found.append(c)
     if not found:
-        for d in chacha_data_dirs(cemu_dirs):
-            found += [c for c in chacha_game_contents(d) if c not in found]
+        for jp in (False, True):
+            for d in chacha_data_dirs(cemu_dirs, jp):
+                found += [c for c in chacha_game_contents(d) if c not in found]
     return found
 
 
@@ -285,6 +318,32 @@ def cemu_save_dirs(cemu_dirs=(), game_dirs=()):
     return out
 
 
+EVENT_FIX_PACK = Path("graphicPacks") / "MH3U_EventQuestFix"
+
+
+def jp_event_dirs(cemu_dirs=()):
+    """[(install label, folder)] for the Japanese game's own event quests
+    (jp_events.EventFolder): every Cemu with MH3U Revival's Event Quest Fix
+    pack, and every Cha-Cha for the Japanese game."""
+    quest = Path("nativeCafe") / "quest" / "custom"
+    users = []
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        users.append(Path(appdata) / "Cemu")
+    for d in list(running_cemu_dirs()) + [Path(c) for c in cemu_dirs]:
+        users += [d / "portable", d]
+    out, seen = [], set()
+    for d in users:
+        pack = d / EVENT_FIX_PACK
+        key = str(pack.resolve()).lower()
+        if (pack / "rules.txt").is_file() and key not in seen:
+            seen.add(key)
+            out.append((install_label(d / "mlc01"), pack / "content" / quest))
+    for data in chacha_data_dirs(cemu_dirs, jp=True):
+        out.append((f"Cha-Cha ({data})", data / "mods" / "content" / quest))
+    return out
+
+
 # ------------------------------------------------------------------ config
 
 class Config:
@@ -294,6 +353,7 @@ class Config:
         self.region = None
         self.workspace = None
         self.cemu_dirs = []      # extra (portable) Cemu folders for save packs
+        self.language = None     # lang.CODES; None = as Windows
         if self.path.exists():
             try:
                 j = json.loads(self.path.read_text(encoding="utf8"))
@@ -302,6 +362,7 @@ class Config:
             self.game_dirs = [Path(p) for p in j.get("game_dirs", [])]
             self.region = j.get("region")
             self.workspace = j.get("workspace")
+            self.language = j.get("language")
             self.cemu_dirs = [Path(p) for p in j.get("cemu_dirs", [])]
 
     def save(self):
@@ -310,6 +371,7 @@ class Config:
             "region": self.region,
             "workspace": self.workspace,
             "cemu_dirs": [str(p) for p in self.cemu_dirs],
+            "language": self.language,
         }, indent=2), encoding="utf8")
 
 
@@ -322,17 +384,17 @@ def _sha1(b):
 class Project:
     def __init__(self, game_dirs, region, workspace, chacha_mods=()):
         if not game_dirs:
-            raise ProjectError("no game folder configured")
+            raise ProjectError(T("no game folder configured"))
         self.game_dirs = [Path(g) for g in game_dirs]
         self.region = region
+        self.packs = packs_of(region)
         self.set_chacha_mods(chacha_mods)
         self.root = Path(workspace) / region
         self._arcs = {}          # pack -> mt_arc.Arc (pristine)
 
     # paths
     def game_arc(self, game_dir, pack):
-        return (Path(game_dir) / "nativeCafe" / "arc" / "quest" / self.region
-                / f"{pack}.arc")
+        return quest_arc(game_dir, self.region, pack)
 
     def pristine_path(self, pack):
         return self.root / "original" / f"{pack}.arc"
@@ -363,8 +425,9 @@ class Project:
                 src = arc
         if src is None:
             raise ProjectError(
-                f"{pack}.arc not found under nativeCafe/arc/quest/{self.region} "
-                f"in any game folder")
+                T("{0}.arc not found under nativeCafe/arc/quest{1} in any "
+                  "game folder",
+                  pack, '' if self.region == 'jp' else '/' + self.region))
         mt_arc.read(src)          # validate before adopting it
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
@@ -403,11 +466,39 @@ class Project:
         return sorted(((e.leaf, i) for i, e in enumerate(self.arc(pack).entries)
                        if e.type_hash == QUEST_TYPE))
 
+    def english_texts(self):
+        """The Japanese game's quest texts with the English ones from the
+        US/EU quest files next to them, for gamedata.use_english. Empty for
+        the other games, and when those files are missing."""
+        if self.region != "jp" or lang.CODE == "ja":
+            return []
+        for g in self.game_dirs:
+            for region in ("us", "eu"):
+                arc = quest_arc(g, region, "quest00")
+                if not (arc.exists() and self.game_arc(g, "quest00").exists()):
+                    continue
+                try:
+                    west = {e.leaf: e.data for e in mt_arc.read(arc).entries
+                            if e.type_hash == QUEST_TYPE}
+                    out = []
+                    for leaf, _ in self.quest_entries("quest00"):
+                        ja = Quest(self.pristine_data("quest00", leaf))
+                        en = Quest(west[leaf]) if leaf in west else None
+                        li = en.langs.index(lang.CODE) if en else 0
+                        out.append((ja.get("quest_no"),
+                                    {f: ja.get_string(f) for f in STRING_FIELDS},
+                                    {f: en.get_string(f, li) for f in STRING_FIELDS}
+                                    if en else {}))
+                    return out
+                except (OSError, ValueError, QuestFormatError):
+                    continue
+        return []
+
     def pristine_data(self, pack, leaf):
         for e in self.arc(pack).entries:
             if e.leaf == leaf and e.type_hash == QUEST_TYPE:
                 return e.data
-        raise ProjectError(f"{leaf} not in {pack}")
+        raise ProjectError(T("{0} not in {1}", leaf, pack))
 
     def load(self, pack, leaf):
         f = self._edit_file(pack, leaf)
@@ -420,8 +511,18 @@ class Project:
         d = self.edits_dir(pack)
         return sorted(f.stem for f in d.glob("*.quest")) if d.is_dir() else []
 
+    def _check(self, data):
+        """The quest must parse and be of this game's kind: a Western quest in
+        the Japanese game, or the other way round, crashes it."""
+        q = Quest(data)
+        if q.japanese != (self.region == "jp"):
+            raise ProjectError(
+                T("#{0:05d} is a quest of the {1} game: it can't go into "
+                  "the {2} one",
+                  q.get('quest_no'), T('Japanese') if q.japanese else T('US/EU'), T('US/EU') if q.japanese else T('Japanese')))
+
     def save(self, pack, leaf, data):
-        Quest(data)               # must still parse
+        self._check(data)
         f = self._edit_file(pack, leaf)
         if bytes(data) == self.pristine_data(pack, leaf):
             if f.exists():
@@ -454,7 +555,7 @@ class Project:
         check = mt_arc.parse(raw)     # re-read: every quest must parse
         for e in check.entries:
             if e.type_hash == QUEST_TYPE:
-                Quest(e.data)
+                self._check(e.data)
         p = self.build_path(pack)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(raw)
@@ -486,16 +587,16 @@ class Project:
         return "pending"
 
     def set_chacha_mods(self, chacha_mods):
-        """The Cha-Cha data/mods/content folders to install into (Cha-Cha
-        plays the US and the European game, not the Japanese one)."""
-        self.chacha_mods = ([Path(m) for m in chacha_mods]
-                            if self.region in ("us", "eu") else [])
+        """The Cha-Cha data/mods/content folders to install into; they must
+        be of the Cha-Cha that plays this region (chacha_mods_dirs)."""
+        self.chacha_mods = [Path(m) for m in chacha_mods]
 
     def chacha_targets(self, pack):
         """Where Cha-Cha reads this arc from in place of the game's (written
         on install, deleted on restore). Cha-Cha runs the US code for the US
-        and the European game alike, so it always reads quest/us."""
-        return [Path(m) / "nativeCafe" / "arc" / "quest" / "us" / f"{pack}.arc"
+        and the European game alike, so it always reads quest/us; the Japanese
+        build reads the Japanese game's path."""
+        return [quest_arc(m, "jp" if self.region == "jp" else "us", pack)
                 for m in self.chacha_mods]
 
     def chacha_bytes(self, data):
@@ -503,7 +604,7 @@ class Project:
         the same quests as the US ones under quest\\eu\\ entry names; Cha-Cha
         looks them up as quest\\us\\, so an EU build gets its names moved
         (same length, in the 80-byte entries after the 12-byte header)."""
-        if self.region == "us":
+        if self.region != "eu":
             return data
         b = bytearray(data)
         old, new = b"quest\\eu\\", b"quest\\us\\"
@@ -533,7 +634,7 @@ class Project:
             shutil.copy2(p, target)
             done.append(target)
         if len(done) == len(chacha):
-            raise ProjectError(f"no {pack}.arc found in the game folders")
+            raise ProjectError(T("no {0}.arc found in the game folders", pack))
         return done
 
     def restore(self, pack):

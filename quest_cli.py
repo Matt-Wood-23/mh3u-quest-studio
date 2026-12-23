@@ -23,6 +23,7 @@ Examples:
   quest_cli.py edit 11501 --invader-chance 100 --invader-max 2 --invader-list 76
 """
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -32,10 +33,11 @@ try:
     sys.stdout.reconfigure(errors="replace")
 except AttributeError:
     pass
+os.environ["QUEST_STUDIO_LANG"] = "en"       # names on the command line are English
 
 from questlib import gamedata as GD          # noqa: E402
 from questlib import project as P            # noqa: E402
-from questlib.quest_format import (Quest, MON_FIELDS, MON_SLOTS, LANGS,  # noqa: E402
+from questlib.quest_format import (Quest, MON_FIELDS, MON_SLOTS, LANGS, JP_LANGS,  # noqa: E402
                                    STRING_FIELDS, NANDO_FIELDS, NANDO_MAX,
                                    identity_rewrite)
 
@@ -70,11 +72,17 @@ def project():
         raise SystemExit("no game folder set: run quest_studio.py once (or "
                          "write studio_config.json) first")
     ws = Path(cfg.workspace) if cfg.workspace else HERE / "workspace"
-    return P.Project(cfg.game_dirs, cfg.region, ws)
+    regions = {r for g in cfg.game_dirs for r in P.regions_in(g)}
+    if regions == {"jp"}:       # set up as us/eu up to 1.4: never read
+        cfg.region = "jp"
+    GD.use_region(cfg.region)
+    pr = P.Project(cfg.game_dirs, cfg.region, ws)
+    GD.use_english(pr.english_texts())
+    return pr
 
 
 def locate(pr, quest_no):
-    for pack in P.PACKS:
+    for pack in pr.packs:
         leaf = pr.find_leaf(pack, quest_no)
         if leaf:
             return pack, leaf
@@ -87,6 +95,8 @@ def show(q):
           f"{g('time_min')} min")
     for f in STRING_FIELDS:
         print(f"  {f:>13}: {q.get_string(f)!r}")
+        if GD.english(q, f):
+            print(f"  {'':>13}  {GD.english(q, f)!r}")
     for i, m in enumerate(q.monsters):
         if m["Type"]:
             rest = " ".join(f"{k}={v}" for k, v in m.items() if k != "Type")
@@ -165,7 +175,7 @@ def invader_problems(q):
 def cmd_list(a):
     pr = project()
     mon = GD.resolve_mon_id(a.mon) if a.mon else None
-    for pack in P.PACKS:
+    for pack in pr.packs:
         mods = set(pr.modified(pack))
         for leaf, _ in pr.quest_entries(pack):
             if a.edited and leaf not in mods:
@@ -181,7 +191,7 @@ def cmd_list(a):
                              if m["Type"])
             print(f"{leaf[2:]}{'*' if leaf in mods else ' '} {q.get('star')}* "
                   f"{GD.map_name(q.get('map')):<18} "
-                  f"{q.get_string('name'):<42} {mons}")
+                  f"{GD.quest_name(q):<42} {mons}")
 
 
 def cmd_show(a):
@@ -223,11 +233,13 @@ def cmd_edit(a):
     pr = project()
     pack, leaf = locate(pr, a.quest_no)
     q = Quest(pr.load(pack, leaf))
-    langs = range(len(LANGS)) if a.lang == "all" else [LANGS.index(a.lang)]
+    if a.lang != "all" and a.lang not in q.langs:
+        raise SystemExit(f"--lang must be one of: all {' '.join(q.langs)}")
+    langs = None if a.lang == "all" else [q.langs.index(a.lang)]
     for f in STRING_FIELDS:
         v = getattr(a, f)
         if v is not None:
-            q.set_string(f, v.replace("\\n", "\r\n"), langs=langs)
+            q.set_string(f, q.line_breaks(v.replace("\\n", "\n")), langs=langs)
     for opt, field in SCALARS.items():
         v = getattr(a, opt)
         if v is not None:
@@ -287,7 +299,7 @@ def cmd_revert(a):
 
 def cmd_status(a):
     pr = project()
-    for pack in P.PACKS:
+    for pack in pr.packs:
         mods = pr.modified(pack)
         print(f"{pack}: {len(mods)} edited ({pr.pack_status(pack)})"
               + (f": {' '.join(m[2:] for m in mods)}" if mods else ""))
@@ -297,7 +309,7 @@ def cmd_status(a):
 
 def cmd_install(a):
     pr = project()
-    for pack in P.PACKS:
+    for pack in pr.packs:
         done = pr.install(pack) if pr.modified(pack) else pr.restore(pack)
         for t in done:
             print(f"{pack}: wrote {t}")
@@ -306,7 +318,7 @@ def cmd_install(a):
 
 def cmd_restore(a):
     pr = project()
-    for pack in P.PACKS:
+    for pack in pr.packs:
         for t in pr.restore(pack):
             print(f"{pack}: restored {t}")
 
@@ -329,7 +341,7 @@ def cmd_import(a):
 def cmd_verify(a):
     pr = project()
     ok = bad = 0
-    for pack in P.PACKS:
+    for pack in pr.packs:
         for leaf, _ in pr.quest_entries(pack):
             d = pr.pristine_data(pack, leaf)
             if identity_rewrite(d) == d:
@@ -360,7 +372,7 @@ def main():
 
     p = sub.add_parser("edit")
     p.add_argument("quest_no", type=int)
-    p.add_argument("--lang", default="all", choices=["all"] + LANGS)
+    p.add_argument("--lang", default="all", choices=["all"] + LANGS + JP_LANGS)
     for f in STRING_FIELDS:
         p.add_argument(f"--{f.replace('_', '-')}", dest=f)
     for opt in SCALARS:

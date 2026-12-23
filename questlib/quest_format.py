@@ -8,7 +8,7 @@ round-trip each) and by the DLC event quests in the quest1-4 save packs.
 Every field's byte offset is recorded so records can be EDITED:
 
 - scalars / monster blocks / reward records: patched in place (fixed size)
-- strings (u32 len + utf8, 5 languages): spliced — record length changes,
+- strings (u32 len + utf8, 5 languages; Japanese game: 1, Shift-JIS): spliced — record length changes,
   which is safe because the loader parses sequentially (offsets already
   float with string lengths) and the ARC entry is re-sized on repack.
 
@@ -16,8 +16,27 @@ After any splice the record is re-parsed so all offsets stay valid.
 """
 import struct
 
+from .lang import T
+
 NLANG = 5
 LANGS = ["en", "fr", "de", "it", "es"]
+
+# Quests of the Japanese game (MH3G HD Ver.) are the same record with ONE text
+# per field, in Shift-JIS, with plain \n line breaks (412/412 of its base quests
+# checked). The u32 5 after the magic is there too: a version, not the language
+# count. Nothing in the record says which kind it is, so it is told apart by
+# reading it (see _count_langs); no Japanese quest also reads as a Western one.
+JP_LANGS = ["ja"]
+JP_ENCODING = "cp932"
+FORMAT_VERSION = 5
+_TEXT_GAPS = (2, 2, 2, 6, 0, 0)     # bytes after each of the six text fields
+
+# The Japanese game copies each text into a fixed space in the live quest
+# (sQuest+0xB058: +0, +0x20, +0x60, +0xA0, +0xE4, +0x104..0x1DD) without
+# checking its length; longer text overwrites what follows (seen in-game: wrong
+# monster icons and quest type). Bytes, without the closing zero.
+JP_TEXT_MAX = {"name": 29, "objective": 61, "sub_objective": 61,
+               "failure": 61, "client": 31, "description": 217}
 
 STRING_FIELDS = ["name", "objective", "sub_objective", "failure",
                  "client", "description"]
@@ -38,20 +57,20 @@ REWARD_REGION = REWARD_SLOTS * 4 * 2   # 256 bytes, fixed capacity
 REWARD_GIVEN = 8           # most rewards the game gives from one table
 
 # Clr_Pattern (how objective records A/B combine — DTI rQuestData names)
-CLR_PATTERNS = {0: "single", 1: "A and B", 2: "A or B"}
+CLR_PATTERNS = {0: T("single"), 1: T("A and B"), 2: T("A or B")}
 
 # low u16 of ClrParam — objective record type (corpus-observed)
 OBJ_TYPES = {
-    0x0000: "(none)",       # hunt-all-main-monsters default
-    0x0001: "Hunt",         # id = em-ID
-    0x0002: "Deliver",      # id = item (1-based items.txt line)
-    0x0081: "Capture",      # id = em-ID
-    0x0101: "Slay",         # id = em-ID
-    0x8101: "Slay small",   # id = em-ID (small monsters share the enum)
-    0x0404: "Repel",        # siege: Lagiacrus/Ceadeus intro quests
-    0x2515: "Repel siege",  # Jhen Mohran family (paired with a Slay B-record)
-    0x4014: "Repel siege",  # Ceadeus "slay or repel"
-    0x2000: "Siege dmg?",   # B-record on Jhen quests (num ~1000-1300)
+    0x0000: T("(none)"),       # hunt-all-main-monsters default
+    0x0001: T("Hunt"),         # id = em-ID
+    0x0002: T("Deliver"),      # id = item (1-based items.txt line)
+    0x0081: T("Capture"),      # id = em-ID
+    0x0101: T("Slay"),         # id = em-ID
+    0x8101: T("Slay small"),   # id = em-ID (small monsters share the enum)
+    0x0404: T("Repel"),        # siege: Lagiacrus/Ceadeus intro quests
+    0x2515: T("Repel siege"),  # Jhen Mohran family (paired with a Slay B-record)
+    0x4014: T("Repel siege"),  # Ceadeus "slay or repel"
+    0x2000: T("Siege dmg?"),   # B-record on Jhen quests (num ~1000-1300)
 }
 
 
@@ -72,8 +91,8 @@ ARENA_EQUIP = 9      # (type, id): weapon, -, -, head, chest, waist, arms, legs,
 ARENA_SKILLS = 2     # talisman skills: (skill tree, points as s8)
 ARENA_POUCH = 24     # (item, count)
 ARENA_AMMO = 8       # (item, count)
-ARENA_SLOT_NAMES = ("Weapon", "(unused)", "(unused)", "Head", "Chest",
-                    "Waist", "Arms", "Legs", "Talisman")
+ARENA_SLOT_NAMES = (T("Weapon"), "(unused)", "(unused)", T("Head"), T("Chest"),
+                    T("Waist"), T("Arms"), T("Legs"), T("Talisman"))
 # equipment type of each armor/talisman slot (save-file equipment enum)
 ARENA_SLOT_TYPE = {3: 5, 4: 1, 5: 3, 6: 2, 7: 4, 8: 6}
 
@@ -82,6 +101,22 @@ def has_arena_block(quest_no):
     """Quest numbers whose record carries the placed-monster + gear lists:
     20100-20399 (event quests) and 60000-69999 (Grudge Match / Challenge)."""
     return 201 <= quest_no // 100 <= 203 or quest_no // 10000 == 6
+
+
+# One placed monster (small monsters, fish, boulders). Little-endian in a
+# quest record, big-endian in a base quest's quest_btl file.
+_PLACED = "II" "B" "I" "BBB" "5B" "3f" "3f"
+PLACED_FIELDS = ("Type", "Num", "b8", "u9", "Stay", "Area", "Mode",
+                 "b16", "b17", "b18", "b19", "b20", "x", "y", "z",
+                 "rx", "ry", "rz")
+
+
+def unpack_placed(b, endian="<"):
+    return dict(zip(PLACED_FIELDS, struct.unpack(endian + _PLACED, b)))
+
+
+def pack_placed(m, endian="<"):
+    return struct.pack(endian + _PLACED, *(m[f] for f in PLACED_FIELDS))
 
 
 def unpack_arena_set(b):
@@ -95,10 +130,10 @@ def pack_arena_set(s):
     pairs = (list(s["equip"]) + list(s["skills"]) + list(s["pouch"]) +
              list(s["ammo"]))
     if len(pairs) != 43:
-        raise QuestFormatError("gear set needs 9 + 2 + 24 + 8 entries")
+        raise QuestFormatError(T("gear set needs 9 + 2 + 24 + 8 entries"))
     flat = [int(x) for p in pairs for x in p]
     if any(not 0 <= x <= 0xFFFF for x in flat):
-        raise QuestFormatError("gear set value outside 0-65535")
+        raise QuestFormatError(T("gear set value outside 0-65535"))
     return struct.pack("<86H", *flat)
 
 
@@ -109,23 +144,60 @@ def skill_points(raw):
 
 def skill_raw(points):
     if not -128 <= points <= 127:
-        raise QuestFormatError(f"skill points {points} outside -128..127")
+        raise QuestFormatError(T("skill points {0} outside -128..127", points))
     return points & 0xFF
+
+
+def _texts_fit(d, nlang):
+    """Does the record read right with `nlang` texts per field?"""
+    pos = 8
+    for gap in _TEXT_GAPS:
+        for _ in range(nlang):
+            if pos + 4 > len(d):
+                return False
+            pos += 4 + struct.unpack_from("<I", d, pos)[0]
+        pos += gap
+    # small-monster ids, category, monsters, invaders, rewards, money cluster
+    return pos + 10 + MON_SLOTS * MON_SIZE + 6 + REWARD_REGION + 94 <= len(d)
+
+
+def _count_langs(d):
+    """5 for a Western record, 1 for a Japanese one."""
+    return len(JP_LANGS) if not _texts_fit(d, NLANG) and _texts_fit(d, 1) else NLANG
 
 
 class Quest:
     def __init__(self, data):
         self.data = bytearray(data)
+        self.nlang = _count_langs(self.data)
         self._parse()
+
+    @property
+    def japanese(self):
+        """A quest of the Japanese game (one text per field, Shift-JIS)."""
+        return self.nlang == len(JP_LANGS)
+
+    @property
+    def langs(self):
+        return JP_LANGS if self.japanese else LANGS
+
+    @property
+    def encoding(self):
+        return JP_ENCODING if self.japanese else "utf8"
+
+    def line_breaks(self, text):
+        """`text` with the line breaks this game's quests use."""
+        text = text.replace("\r\n", "\n")
+        return text if self.japanese else text.replace("\n", "\r\n")
 
     # ------------------------------------------------------------- parse
 
     def _parse(self):
         d = self.data
         if bytes(d[:4]) != b"QTDS":
-            raise QuestFormatError(f"bad magic {bytes(d[:4])!r}")
+            raise QuestFormatError(T("bad magic {0!r}", bytes(d[:4])))
         self._scalar = {}   # name -> (offset, struct fmt)
-        self._str_off = {}  # field -> [offset of u32 len prefix] * NLANG
+        self._str_off = {}  # field -> [offset of u32 len prefix] * nlang
         self.val = {}       # parsed values (display convenience)
         pos = 4
 
@@ -143,7 +215,7 @@ class Quest:
         def strs(name):
             nonlocal pos
             offs, vals = [], []
-            for _ in range(NLANG):
+            for _ in range(self.nlang):
                 offs.append(pos)
                 n = u("<I")
                 vals.append(bytes(d[pos:pos + n]))
@@ -151,8 +223,8 @@ class Quest:
             self._str_off[name] = offs
             self.val[name] = vals
 
-        if u("<I") != NLANG:
-            raise QuestFormatError("language count != 5")
+        if u("<I") != FORMAT_VERSION:
+            raise QuestFormatError(T("format version != 5"))
         strs("name")
         scalar("quest_no", "<H")
         strs("objective")
@@ -200,8 +272,9 @@ class Quest:
         self._rewards_start = pos
         if pos + REWARD_REGION + 94 > len(d):
             raise QuestFormatError(
-                f"record too short for reward+tail cluster "
-                f"({len(d)} bytes, tail starts {pos})")
+                T("record too short for reward+tail cluster ({0} bytes, "
+                  "tail starts {1})",
+                  len(d), pos))
         self.reward1, self.reward1_after_gap = self._parse_reward_table(1)
         self.reward2, self.reward2_after_gap = self._parse_reward_table(2)
         pos += REWARD_REGION
@@ -280,6 +353,7 @@ class Quest:
         if ne > 1000 or na > 64 or end > len(d):
             return
         self.em_set_count = ne
+        self._em_off = pos + 4
         self._ac_off = p + 4
         self.arena_sets = [unpack_arena_set(bytes(
             d[self._ac_off + i * ARENA_SET_SIZE:
@@ -314,7 +388,7 @@ class Quest:
 
     def get_string(self, field, lang=0, decode=True):
         raw = self.val[field][lang]
-        return raw.decode("utf8", "replace") if decode else raw
+        return raw.decode(self.encoding, "replace") if decode else raw
 
     def to_bytes(self):
         return bytes(self.data)
@@ -331,24 +405,49 @@ class Quest:
         struct.pack_into(fmt, self.data, off, value)
         self.val[name] = value
 
-    def set_string(self, field, text, langs=range(NLANG)):
-        """text: str or bytes. Splices the length-prefixed string(s), then
-        re-parses so all offsets stay valid."""
-        enc = text if isinstance(text, bytes) else text.encode("utf8")
+    def set_string(self, field, text, langs=None):
+        """text: str or bytes; langs: indexes into self.langs (None = all).
+        Splices the length-prefixed string(s), then re-parses so all offsets
+        stay valid."""
+        enc = text if isinstance(text, bytes) else self._encode(field, text)
         new = struct.pack("<I", len(enc)) + enc
+        langs = range(self.nlang) if langs is None else langs
         for lang in sorted(langs, reverse=True):  # back-to-front keeps offsets valid
             off = self._str_off[field][lang]
             old_len = struct.unpack_from("<I", self.data, off)[0]
             self.data[off:off + 4 + old_len] = new
         self._parse()
 
+    def _encode(self, field, text):
+        if not self.japanese:
+            return text.encode("utf8")
+        text = self.line_breaks(text)
+        bad = []
+        for c in dict.fromkeys(text):
+            try:
+                c.encode(JP_ENCODING)
+            except UnicodeEncodeError:
+                bad.append(c)
+        if bad:
+            raise QuestFormatError(
+                T("{0}: the Japanese game's text has no {1} (no accented "
+                  "letters or emoji)",
+                  field.replace('_', ' '), ' '.join(bad)))
+        enc = text.encode(JP_ENCODING)
+        if len(enc) > JP_TEXT_MAX[field]:
+            raise QuestFormatError(
+                T("{0} is {1} letters long (a kana or kanji counts as 2); "
+                  "the Japanese game has room for {2}",
+                  field.replace('_', ' '), len(enc), JP_TEXT_MAX[field]))
+        return enc
+
     def set_monster(self, slot, **fields):
         off = self._mon_off[slot]
         for k, v in fields.items():
             if k not in MON_FIELDS:
-                raise QuestFormatError(f"unknown monster field {k!r}")
+                raise QuestFormatError(T("unknown monster field {0!r}", k))
             if not 0 <= int(v) <= 255:
-                raise QuestFormatError(f"{k}={v} out of u8 range")
+                raise QuestFormatError(T("{0}={1} out of u8 range", k, v))
             self.data[off + MON_FIELDS.index(k)] = int(v)
         self.monsters[slot] = dict(zip(MON_FIELDS,
                                        self.data[off:off + MON_SIZE]))
@@ -373,22 +472,25 @@ class Quest:
         for name, lines, after in (("A", self.reward1, self.reward1_after_gap),
                                    ("B", self.reward2, self.reward2_after_gap)):
             if after:
-                out.append(f"Reward table {name}: {len(after)} line(s) after "
-                           f"an empty line are never given (the game stops "
-                           f"at the first empty line). Changing the table "
-                           f"clears them.")
+                out.append(T("Reward table {0}: {1} line(s) after an empty "
+                             "line are never given (the game stops at the "
+                             "first empty line). Changing the table clears "
+                             "them.",
+                             name, len(after)))
             fixed = sum(1 for _, _, p in lines if p == 0)
             if fixed > REWARD_GIVEN:
-                out.append(f"Reward table {name} has {fixed} lines at 0 % "
-                           f"(always given), but the game has room for "
-                           f"{REWARD_GIVEN} rewards per table: the extra "
-                           f"ones overwrite other rewards.")
+                out.append(T("Reward table {0} has {1} lines at 0 % (always "
+                             "given), but the game has room for {2} rewards "
+                             "per table: the extra ones overwrite other "
+                             "rewards.",
+                             name, fixed, REWARD_GIVEN))
             total = sum(p for _, _, p in lines)
             if total and total != 100:
-                out.append(f"Reward table {name} adds up to {total} %: the "
-                           f"game picks out of the total, so each line's real "
-                           f"chance is its value / {total} (the game's own "
-                           f"quests use 100 %).")
+                out.append(T("Reward table {0} adds up to {1} %: the game "
+                             "picks out of the total, so each line's real "
+                             "chance is its value / {2} (the game's own "
+                             "quests use 100 %).",
+                             name, total, total))
         return out
 
     def set_reward_table(self, table, records):
@@ -396,14 +498,14 @@ class Quest:
         into the table's 32 lines and zeroes every line after them, which
         also clears lines left after an earlier gap."""
         if table not in (1, 2):
-            raise QuestFormatError("table must be 1 or 2")
+            raise QuestFormatError(T("table must be 1 or 2"))
         records = [tuple(r) for r in records]
         if len(records) > REWARD_SLOTS:
             raise QuestFormatError(
-                f"{len(records)} reward records > {REWARD_SLOTS} slots")
+                T("{0} reward records > {1} slots", len(records), REWARD_SLOTS))
         if any(r[0] == 0 for r in records):
-            raise QuestFormatError("a reward line has item id 0 (that "
-                                   "would end the table early)")
+            raise QuestFormatError(T("a reward line has item id 0 (that "
+                                   "would end the table early)"))
         for i in range(REWARD_SLOTS):
             rec = records[i] if i < len(records) else (0, 0, 0)
             struct.pack_into("<HBB", self.data, self._reward_slot(table, i),
@@ -413,10 +515,34 @@ class Quest:
         else:
             self.reward2, self.reward2_after_gap = records, []
 
+    @property
+    def has_placed(self):
+        """Event and arena quests carry their small monsters themselves."""
+        return self._ac_off is not None
+
+    @property
+    def placed(self):
+        """The placed monsters of an event / arena quest, as 45-byte lines."""
+        if self._ac_off is None:
+            return []
+        return [bytes(self.data[o:o + EM_SET_SIZE]) for o in range(
+            self._em_off, self._em_off + self.em_set_count * EM_SET_SIZE,
+            EM_SET_SIZE)]
+
+    def set_placed(self, lines):
+        if self._ac_off is None:
+            raise QuestFormatError(T("this quest number has no monster list"))
+        if any(len(ln) != EM_SET_SIZE for ln in lines):
+            raise QuestFormatError(T("a placed monster is 45 bytes"))
+        end = self._em_off + self.em_set_count * EM_SET_SIZE
+        self.data[self._em_off - 4:end] = (struct.pack("<I", len(lines))
+                                           + b"".join(lines))
+        self._parse()
+
     def set_arena_set(self, i, gear):
         """Overwrite gear set i (a dict like unpack_arena_set returns)."""
         if self._ac_off is None or not 0 <= i < len(self.arena_sets):
-            raise QuestFormatError(f"this quest has no gear set {i + 1}")
+            raise QuestFormatError(T("this quest has no gear set {0}", i + 1))
         o = self._ac_off + i * ARENA_SET_SIZE
         self.data[o:o + ARENA_SET_SIZE] = pack_arena_set(gear)
         self.arena_sets[i] = unpack_arena_set(bytes(
@@ -449,26 +575,24 @@ class Quest:
         mon_name/item_name: optional id->str resolvers."""
         pattern, recs = self.objectives()
         if not recs:
-            return "(default: hunt all main monsters)"
+            return T("(default: hunt all main monsters)")
         parts = []
         for t, hi, i, n in recs:
-            verb = OBJ_TYPES.get(t, f"type 0x{t:x}")
+            verb = OBJ_TYPES.get(t, T("type 0x{0:x}", t))
             if t == 2:
-                tgt = item_name(i) if item_name else f"item {i}"
+                tgt = item_name(i) if item_name else T("item {0}", i)
             elif t in (1, 0x81, 0x101, 0x8101, 0x404, 0x2515, 0x4014):
                 tgt = mon_name(i) if mon_name else f"em{i:03d}"
             else:
-                tgt = f"id {i}"
+                tgt = T("id {0}", i)
             parts.append(f"{verb} {n} x {tgt}" if n > 1 else f"{verb} {tgt}")
-        joiner = {1: " AND ", 2: " OR "}.get(pattern, " / ")
+        joiner = {1: T(" AND "), 2: T(" OR ")}.get(pattern, " / ")
         return joiner.join(parts)
 
     def summary(self):
         mons = ", ".join(f"em{m['Type']:03d}x{m['Num']}"
                          for m in self.monsters if m["Type"])
-        return (f"#{self.get('quest_no'):05d} {self.get('star')}* "
-                f"map{self.get('map'):2d} {self.get('time_min')}min "
-                f"[{mons or 'no large mon'}] {self.get_string('name')!r}")
+        return (T("#{0:05d} {1}* map{2:2d} {3}min [{4}] {5!r}", self.get('quest_no'), self.get('star'), self.get('map'), self.get('time_min'), mons or T('no large mon'), self.get_string('name')))
 
 
 def identity_rewrite(data):
@@ -484,7 +608,7 @@ def identity_rewrite(data):
     for i, gear in enumerate(list(q.arena_sets)):
         q.set_arena_set(i, gear)
     for field in STRING_FIELDS:
-        for lang in range(NLANG):
+        for lang in range(q.nlang):
             q.set_string(field, q.get_string(field, lang, decode=False),
                          langs=[lang])
     return q.to_bytes()

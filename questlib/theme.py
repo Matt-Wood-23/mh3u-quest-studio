@@ -4,6 +4,8 @@ dark leather brown, parchment text and gold headings. Includes Treeview.
 import tkinter as tk  # noqa: F401
 from tkinter import ttk, font as tkfont
 
+from . import lang
+
 # ---- palette ----
 BG = "#1c1814"        # window / frame background
 PANEL = "#2a231c"     # buttons, tabs, cards
@@ -26,8 +28,24 @@ SERIF = ("Palatino Linotype", "Book Antiqua", "Georgia", "DejaVu Serif",
          "Liberation Serif", "Times New Roman")
 
 
+JAPANESE = ("Yu Gothic UI", "Meiryo UI", "Meiryo", "Noto Sans CJK JP")
+
+
+def _japanese_fonts(root):
+    """Windows picks a Chinese or handwriting font for the kanji and kana
+    otherwise."""
+    have = set(tkfont.families(root))
+    family = next((f for f in JAPANESE if f in have), None)
+    if family:
+        for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont",
+                     "TkHeadingFont", "TkFixedFont"):
+            tkfont.nametofont(name).configure(family=family)
+
+
 def _serif(root):
     have = set(tkfont.families(root))
+    if lang.CODE == "ja":
+        return next((f for f in JAPANESE if f in have), "TkDefaultFont")
     return next((f for f in SERIF if f in have), "TkDefaultFont")
 
 
@@ -36,6 +54,8 @@ _FONTS = []          # Tk deletes a named font when its Python object goes
 
 def apply_dark_theme(root):
     root.configure(bg=BG)
+    if lang.CODE == "ja":
+        _japanese_fonts(root)
     serif = _serif(root)
     # named fonts the widgets use for titles and section headings
     for name, size in (("StudioTitle", 15), ("StudioHead", 11)):

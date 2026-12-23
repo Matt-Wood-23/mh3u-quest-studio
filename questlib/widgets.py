@@ -5,6 +5,8 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from . import gamedata as GD
+from . import lang
+from .lang import T
 from .quest_format import (Quest, QuestFormatError, MON_FIELDS, MON_SLOTS,
                            LANGS, STRING_FIELDS, OBJ_TYPES, CLR_PATTERNS,
                            NANDO_FIELDS, NANDO_MAX, REWARD_SLOTS,
@@ -12,73 +14,75 @@ from .quest_format import (Quest, QuestFormatError, MON_FIELDS, MON_SLOTS,
                            ARENA_SLOT_TYPE, skill_points, skill_raw)
 from .theme import TK_DARK, MUTED, ACCENT, OK_FG, ERR_FG, BG, BORDER, FG
 from . import art
+from . import small as SM
+from .small_tab import SmallMonsterTab
 
-LANG_NAMES = {"en": "English", "fr": "French", "de": "German",
-              "it": "Italian", "es": "Spanish"}
+LANG_NAMES = {"en": T("English"), "fr": T("French"), "de": T("German"),
+              "it": T("Italian"), "es": T("Spanish")}
 
 # (field, label, min, max, hint)
 SETTINGS_FIELDS = [
-    ("star", "Star rank", 0, 10, ""),
-    ("time_min", "Time limit (min)", 1, 999, ""),
-    ("contract", "Contract fee (z)", 0, 9_999_999, ""),
-    ("reward_money", "Reward money (z)", 0, 9_999_999, ""),
-    ("penalty", "Failure penalty (z)", 0, 9_999_999,
-     "the game's own quests use reward ÷ 3"),
-    ("main_hrp", "HR points", 0, 999_999, ""),
-    ("failure_hrp", "HR points on failure", 0, 999_999, ""),
+    ("star", T("Star rank"), 0, 10, ""),
+    ("time_min", T("Time limit (min)"), 1, 999, ""),
+    ("contract", T("Contract fee (z)"), 0, 9_999_999, ""),
+    ("reward_money", T("Reward money (z)"), 0, 9_999_999, ""),
+    ("penalty", T("Failure penalty (z)"), 0, 9_999_999,
+     T("the game's own quests use reward ÷ 3")),
+    ("main_hrp", T("HR points"), 0, 999_999, ""),
+    ("failure_hrp", T("HR points on failure"), 0, 999_999, ""),
 ]
 SUPPLY_FIELDS = [
-    ("supp_enemy_num", "Hunt count (SuppEnemyNum)", 0, 99, "0 = off"),
+    ("supp_enemy_num", T("Hunt count (SuppEnemyNum)"), 0, 99, T("0 = off")),
 ]
 # Capcom's names; the hints give the values the game's own quests use.
 ADVANCED_FIELDS = [
-    ("quest_no", "Quest number", 0, 65535,
-     "leave as is: the quest board finds quests by this number"),
+    ("quest_no", T("Quest number"), 0, 65535,
+     T("leave as is: the quest board finds quests by this number")),
     ("rannyu_limite", "Rannyu_limite", 0, 65535,
-     "0 in every quest; nothing in the game reads it"),
+     T("0 in every quest; nothing in the game reads it")),
     ("nora_set_type", "NoraSetType", 0, 255,
-     "0–2 in the game's quests; nothing in the game reads it"),
+     T("0–2 in the game's quests; nothing in the game reads it")),
 ]
 # Advanced dropdowns (field, hint); each value is labelled with the game's
 # own quest that uses it.
 ADVANCED_ENUMS = [
-    ("demo_no", "loads a first-meeting intro; the game picks which intro "
-                "plays by quest number, so on a new quest this shows nothing"),
-    ("prog_no", "Moga story quests only"),
-    ("ren_pattern", "checked each time a large monster goes down (6 and up "
+    ("demo_no", T("loads a first-meeting intro; the game picks which intro "
+                "plays by quest number, so on a new quest this shows nothing")),
+    ("prog_no", T("Moga story quests only")),
+    ("ren_pattern", T("checked each time a large monster goes down (6 and up "
                     "wait until two are down); copy it from a quest with the "
-                    "same number of monsters"),
+                    "same number of monsters")),
 ]
 # Dropdown fields: field -> (label, {value: meaning}, dropdown width)
 ENUM_FIELDS = {
-    "start_param": ("Start position (StartParam)", GD.START_PARAM, 46),
-    "enemy_lv": ("Monster rank (EnemyLv)", GD.ENEMY_LV, 36),
-    "supp_time_flag": ("Delivery (SuppTimeFlag)", GD.SUPP_TIME, 40),
-    "hagi_no": ("Supply class (HagiNo)", GD.HAGI, 36),
-    "supp_enemy_type": ("Hunt delivery (SuppEnemyType)",
-                        {0: "(none)", **GD.MONSTERS}, 36),
+    "start_param": (T("Start position (StartParam)"), GD.START_PARAM, 46),
+    "enemy_lv": (T("Monster rank (EnemyLv)"), GD.ENEMY_LV, 36),
+    "supp_time_flag": (T("Delivery (SuppTimeFlag)"), GD.SUPP_TIME, 40),
+    "hagi_no": (T("Supply class (HagiNo)"), GD.HAGI, 36),
+    "supp_enemy_type": (T("Hunt delivery (SuppEnemyType)"),
+                        {0: T("(none)"), **GD.MONSTERS}, 36),
     # each crate: the base quests that use it, then what sets it apart
-    "supp_set_no": ("Supply crate (SuppSetNo)",
+    "supp_set_no": (T("Supply crate (SuppSetNo)"),
                     {n: GD.supp_set_label(n)
                      for n in sorted({0, *GD.SUPP_SETS})}, 46),
-    "demo_no": ("Intro cutscene (DemoNo)", GD.DEMO_NO, 50),
-    "prog_no": ("Story step (ProgNo)", GD.PROG_NO, 50),
-    "ren_pattern": ("Multi-monster order (Ren_pattern)", GD.REN_PATTERN, 50),
+    "demo_no": (T("Intro cutscene (DemoNo)"), GD.DEMO_NO, 50),
+    "prog_no": (T("Story step (ProgNo)"), GD.PROG_NO, 50),
+    "ren_pattern": (T("Multi-monster order (Ren_pattern)"), GD.REN_PATTERN, 50),
 }
 # what a dropdown shows for a value the game has no meaning for
-ENUM_UNKNOWN = {"supp_set_no": "no such crate in the game"}
+ENUM_UNKNOWN = {"supp_set_no": T("no such crate in the game")}
 ENUM_RANGES = {"start_param": (0, 65535), "enemy_lv": (0, 255),
                "supp_time_flag": (0, 65535), "hagi_no": (0, 255),
                "supp_enemy_type": (0, 65535), "supp_set_no": (0, 294),
                "demo_no": (0, 255), "prog_no": (0, 255),
                "ren_pattern": (0, 65535)}
 INVADER_FIELDS = [
-    ("nora_set_per", "Start chance % (NoraSetPer)", 0, 100,
-     "once per quest; 0 = stable, no invaders"),
-    ("nora_per_type", "Chance per try % (NoraPerType)", 0, 100,
-     "every 2 min while none is up; 20 lower per invader"),
-    ("nora_set_max", "Max invaders (NoraSetMax)", 0, GD.INVADER_HARD_MAX,
-     "3 at most"),
+    ("nora_set_per", T("Start chance % (NoraSetPer)"), 0, 100,
+     T("once per quest; 0 = stable, no invaders")),
+    ("nora_per_type", T("Chance per try % (NoraPerType)"), 0, 100,
+     T("every 2 min while none is up; 20 lower per invader")),
+    ("nora_set_max", T("Max invaders (NoraSetMax)"), 0, GD.INVADER_HARD_MAX,
+     T("3 at most")),
 ]
 FIELD_RANGES = {f: (lo, hi) for f, _, lo, hi, _ in
                 SETTINGS_FIELDS + SUPPLY_FIELDS + ADVANCED_FIELDS +
@@ -93,17 +97,17 @@ FIELD_RANGES.update({"nora_set_table": (0, 255),
                      "obj1_param": (0, 0xFFFFFFFF), "obj2_param": (0, 0xFFFFFFFF)})
 
 # monster block fields as shown (field, label)
-MON_UI = [("Num", "Count"), ("Nando_hp", "HP row"), ("Nando_at", "Attack row"),
-          ("Nando_etc", "Defense row"), ("Size", "Size %"),
-          ("Sizeparam", "Size spread"), ("Stamina", "Stamina"),
-          ("Starttype", "Spawn type"), ("Settype", "Settype"),
-          ("Nando2", "Row spread")]
+MON_UI = [("Num", T("Count")), ("Nando_hp", T("HP row")), ("Nando_at", T("Attack row")),
+          ("Nando_etc", T("Defense row")), ("Size", T("Size %")),
+          ("Sizeparam", T("Size spread")), ("Stamina", T("Stamina")),
+          ("Starttype", T("Spawn type")), ("Settype", "Settype"),
+          ("Nando2", T("Row spread"))]
 # Row spread (Nando2) as a dropdown: the game knows 0-2 (3+ counts as 0)
-SPREAD_CHOICES = ["0  fixed", "1  −2 to +2 rows", "2  −2 to 0 rows"]
+SPREAD_CHOICES = [T("0  fixed"), T("1  −2 to +2 rows"), T("2  −2 to 0 rows")]
 
 
 def spread_choice(v):
-    return SPREAD_CHOICES[v] if 0 <= v < len(SPREAD_CHOICES)         else f"{v}  counts as 0"
+    return SPREAD_CHOICES[v] if 0 <= v < len(SPREAD_CHOICES)         else T("{0}  counts as 0", v)
 
 
 STAMINA_CHOICES = [GD.stamina_choice(v) for v in GD.STAMINA]
@@ -137,7 +141,7 @@ def mon_field_text(f, v, points=None, qmap=None):
 
 
 MON_HELP = (
-    "• HP / Attack / Defense row: rows of the game's difficulty table "
+    T("• HP / Attack / Defense row: rows of the game's difficulty table "
     "(0–127), not percentages. Higher rows = more HP and attack, less damage "
     "taken. Row spread (Nando2) moves those rows at random each hunt.\n"
     "• Size spread adds a random amount to Size % each hunt.\n"
@@ -147,24 +151,24 @@ MON_HELP = (
     "high rank, 2 for G rank, 3 in the arena).\n"
     "• The green line under each monster is what the game will apply. "
     "Easiest way to add a monster: Copy from quest… (one on the same map at "
-    "a similar rank).")
+    "a similar rank)."))
 
 JOIN_HELP = (
-    "The rules are what the game checks, when the quest is started and when "
+    T("The rules are what the game checks, when the quest is started and when "
     "someone joins online. The board text is only what players read, so it "
     "follows the rules: changing a rule picks the matching text. Values 1–11 "
     "are unused by Capcom: the host can start the quest but nobody can join "
-    "it online.")
+    "it online."))
 
 INVADER_HELP = (
-    "Invaders are large monsters that can wander into a quest partway "
+    T("Invaders are large monsters that can wander into a quest partway "
     "through. Each quest uses one of the game's built-in invader lists. The "
     "lists are part of the game's code, so they can't be edited here, but any "
     "quest can use any list. A list made for another map can crash the game "
     "if one of its monsters has no spawn data for this quest's map; the "
-    "warnings below check that.")
+    "warnings below check that."))
 
-EMPTY = "(empty)"
+EMPTY = T("(empty)")
 MON_CHOICES = [EMPTY] + [f"{i:3d}  {n}" for i, n in sorted(GD.MONSTERS.items())]
 
 
@@ -187,7 +191,7 @@ REQ_CHOICES = [f"{f}  {t}" for f, t in enumerate(GD.REQ_TEXT)]
 
 def enum_choice(field, v):
     meaning = ENUM_FIELDS[field][1].get(
-        v, ENUM_UNKNOWN.get(field, "not used by the game's quests"))
+        v, ENUM_UNKNOWN.get(field, T("not used by the game's quests")))
     return f"{v}  {meaning}"
 
 
@@ -202,20 +206,20 @@ MONSTER_OBJ_TYPES = {0x1, 0x81, 0x101, 0x8101, 0x404, 0x2515, 0x4014}
 
 
 ARENA_HELP = (
-    "Arena quests don't use the hunter's own equipment: after departing, "
+    T("Arena quests don't use the hunter's own equipment: after departing, "
     "the player picks one of these gear sets. Each set is a weapon, five "
     "armor pieces, a talisman with up to two skills, a 24-slot item pouch "
     "and an 8-slot ammo pouch (bowguns load from it). The rank times grade "
     "the clear. Players find them at the Arena Clerk in Port Tanzia: Arena "
     "Quests are the Grudge Matches (60000–60011, base game) and Challenge "
     "Quests are 61000–61009, read from the quest4 event pack. The game "
-    "lists only those numbers.")
+    "lists only those numbers."))
 # armor rows as shown (record slot index); the record stores them as head,
 # chest, waist, arms, legs
 ARENA_ARMOR_ROWS = (3, 4, 6, 5, 7)
-ARENA_ARMOR_LABEL = {3: "Head", 4: "Chest", 6: "Arms", 5: "Waist", 7: "Legs"}
+ARENA_ARMOR_LABEL = {3: T("Head"), 4: T("Chest"), 6: T("Arms"), 5: T("Waist"), 7: T("Legs")}
 SKILL_CHOICES = [f"{i:3d}  {n}" for i, n in
-                 enumerate(["(none)"] + GD.CHARM_SKILLS[1:])]
+                 enumerate([T("(none)")] + GD.CHARM_SKILLS[1:])]
 
 
 def id_choice(i, name):
@@ -235,10 +239,10 @@ def parse_clock(text, field):
         else:
             v = int(t or 0) * 60
     except ValueError:
-        raise ValueError(f"{field}: {text!r} is not a time like 5:30") \
+        raise ValueError(T("{0}: {1!r} is not a time like 5:30", field, text)) \
             from None
     if not 0 <= v <= 0xFFFF:
-        raise ValueError(f"{field}: {text!r} is out of range")
+        raise ValueError(T("{0}: {1!r} is out of range", field, text))
     return v
 
 
@@ -247,24 +251,20 @@ def parse_int(text, field):
     try:
         return int(t, 0)
     except ValueError:
-        raise ValueError(f"{field}: {text!r} is not a number") from None
+        raise ValueError(T("{0}: {1!r} is not a number", field, text)) from None
 
 
 def check_range(field, v):
     r = FIELD_RANGES.get(field)
     if r and not (r[0] <= v <= r[1]):
-        raise ValueError(f"{field} = {v} is outside {r[0]}–{r[1]:,}")
-
-
-def crlf(s):
-    return s.replace("\r\n", "\n").replace("\n", "\r\n")
+        raise ValueError(T("{0} = {1} is outside {2}–{3:,}", field, v, r[0], r[1]))
 
 
 def lf(s):
     return s.replace("\r\n", "\n")
 
 
-def help_fold(parent, text, title="How this tab works"):
+def help_fold(parent, text, title=T("How this tab works")):
     """A one-line 'How this tab works ▸' link that shows the help text when
     clicked, so the controls start at the top of the tab."""
     box = ttk.Frame(parent)
@@ -416,7 +416,7 @@ class ItemPickDialog(tk.Toplevel):
         frm.pack(fill="both", expand=True)
         frm.columnconfigure(1, weight=1)
 
-        ttk.Label(frm, text="Search:").grid(row=0, column=0, sticky="w")
+        ttk.Label(frm, text=T("Search:")).grid(row=0, column=0, sticky="w")
         self.search = tk.StringVar()
         se = ttk.Entry(frm, textvariable=self.search)
         se.grid(row=0, column=1, columnspan=2, sticky="we")
@@ -433,7 +433,7 @@ class ItemPickDialog(tk.Toplevel):
         self.listbox.bind("<<TreeviewSelect>>", lambda e: self._pick())
         self.listbox.bind("<Double-Button-1>", lambda e: self._ok())
 
-        ttk.Label(frm, text="Item ID:").grid(row=2, column=0, sticky="w")
+        ttk.Label(frm, text=T("Item ID:")).grid(row=2, column=0, sticky="w")
         self.id_var = tk.StringVar(value=str(item_id))
         ttk.Entry(frm, textvariable=self.id_var, width=8).grid(
             row=2, column=1, sticky="w")
@@ -443,24 +443,24 @@ class ItemPickDialog(tk.Toplevel):
 
         nf = ttk.Frame(frm)
         nf.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        ttk.Label(nf, text="Amount:").pack(side="left")
+        ttk.Label(nf, text=T("Amount:")).pack(side="left")
         self.num_var = tk.StringVar(value=str(num))
         ttk.Spinbox(nf, from_=1, to=99, textvariable=self.num_var,
                     width=5).pack(side="left", padx=(2, 12))
         self.per_var = tk.StringVar(value=str(per))
         if chance:
-            ttk.Label(nf, text="Chance %:").pack(side="left")
+            ttk.Label(nf, text=T("Chance %:")).pack(side="left")
             ttk.Spinbox(nf, from_=0, to=100, textvariable=self.per_var,
                         width=5).pack(side="left", padx=2)
             ttk.Label(frm, foreground=MUTED, wraplength=400, justify="left",
-                      text="Chance is the item's weight in its reward table. "
-                           "A line at 0 is always given (a fixed reward)."
+                      text=T("Chance is the item's weight in its reward table. "
+                           "A line at 0 is always given (a fixed reward).")
                       ).grid(row=4, column=0, columnspan=3, sticky="w", pady=4)
 
         bf = ttk.Frame(frm)
         bf.grid(row=5, column=0, columnspan=3, sticky="e", pady=(6, 0))
-        ttk.Button(bf, text="OK", command=self._ok).pack(side="left", padx=4)
-        ttk.Button(bf, text="Cancel", command=self.destroy).pack(side="left")
+        ttk.Button(bf, text=T("OK"), command=self._ok).pack(side="left", padx=4)
+        ttk.Button(bf, text=T("Cancel"), command=self.destroy).pack(side="left")
         self.bind("<Return>", lambda e: self._ok())
         self.bind("<Escape>", lambda e: self.destroy())
         self._shown = []
@@ -504,12 +504,12 @@ class ItemPickDialog(tk.Toplevel):
             iid, num, per = (int(self.id_var.get()), int(self.num_var.get()),
                              int(self.per_var.get()))
         except ValueError:
-            messagebox.showerror("Invalid", "ID, amount and chance must be "
-                                 "whole numbers", parent=self)
+            messagebox.showerror(T("Invalid"), T("ID, amount and chance must be "
+                                 "whole numbers"), parent=self)
             return
         if not (0 < iid < 65536 and 0 <= num <= 255 and 0 <= per <= 255):
-            messagebox.showerror("Invalid", "Item id 1–65535, amount and "
-                                 "chance 0–255", parent=self)
+            messagebox.showerror(T("Invalid"), T("Item id 1–65535, amount and "
+                                 "chance 0–255"), parent=self)
             return
         self.result = (iid, num, per)
         self.destroy()
@@ -530,8 +530,8 @@ class RewardTable(ttk.Frame):
                                  height=16, selectmode="browse",
                                  style="Items.Treeview")
         self.tree.column("#0", width=40, stretch=False)     # item icon
-        for c, w, t in (("col", 70, "Table"), ("item", 260, "Item"),
-                        ("num", 60, "Amount"), ("per", 70, "Chance %")):
+        for c, w, t in (("col", 70, T("Table")), ("item", 260, T("Item")),
+                        ("num", 60, T("Amount")), ("per", 70, T("Chance %"))):
             self.tree.heading(c, text=t)
             self.tree.column(c, width=w, stretch=(c == "item"))
         vsb = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
@@ -542,25 +542,26 @@ class RewardTable(ttk.Frame):
         self.columnconfigure(0, weight=1)
         bf = ttk.Frame(self)
         bf.grid(row=1, column=0, columnspan=2, sticky="w", pady=6)
-        ttk.Button(bf, text="Add to table A…",
+        ttk.Button(bf, text=T("Add to table A…"),
                    command=lambda: self._add(1)).pack(side="left", padx=2)
-        ttk.Button(bf, text="Add to table B…",
+        ttk.Button(bf, text=T("Add to table B…"),
                    command=lambda: self._add(2)).pack(side="left", padx=2)
-        ttk.Button(bf, text="Edit…", command=self._edit).pack(side="left",
+        ttk.Button(bf, text=T("Edit…"), command=self._edit).pack(side="left",
                                                               padx=(12, 2))
-        ttk.Button(bf, text="Remove", command=self._remove).pack(side="left",
+        ttk.Button(bf, text=T("Remove"), command=self._remove).pack(side="left",
                                                                  padx=2)
         self.tree.bind("<Double-Button-1>", lambda e: self._edit())
         self.totals = ttk.Label(bf)
         self.totals.pack(side="left", padx=(16, 2))
         autowrap(ttk.Label(self, foreground=MUTED, justify="left",
-                  text=f"The quest's two reward tables, up to "
-                       f"{REWARD_SLOTS} lines each. From each table the game "
-                       f"gives every line at 0 % (fixed rewards), then picks "
-                       f"more by chance, up to {REWARD_GIVEN} rewards per "
-                       f"table. The game's own quests make each table's "
-                       f"chances add up to 100 % and put the monsters' "
-                       f"materials in table A, other items in table B.")
+                  text=T("The quest's two reward tables, up to {0} lines "
+                         "each. From each table the game gives every line "
+                         "at 0 % (fixed rewards), then picks more by "
+                         "chance, up to {1} rewards per table. The game's "
+                         "own quests make each table's chances add up to "
+                         "100 % and put the monsters' materials in table A, "
+                         "other items in table B.",
+                         REWARD_SLOTS, REWARD_GIVEN))
                  ).grid(row=2, column=0, columnspan=2, sticky="we")
         self.r = {1: [], 2: []}
 
@@ -585,7 +586,7 @@ class RewardTable(ttk.Frame):
                 total = sum(p for _, _, p in self.r[col])
                 parts.append(f"{self.NAMES[col]}: {total} %")
                 off = off or total != 100
-        self.totals.configure(text="Totals  " + "   ".join(parts)
+        self.totals.configure(text=T("Totals  ") + "   ".join(parts)
                               if parts else "",
                               foreground=ERR_FG if off else OK_FG)
         if select and self.tree.exists(select):
@@ -601,10 +602,9 @@ class RewardTable(ttk.Frame):
 
     def _add(self, col):
         if len(self.r[col]) >= REWARD_SLOTS:
-            messagebox.showwarning("Full", f"Table {self.NAMES[col]} already "
-                                   f"has {REWARD_SLOTS} lines", parent=self)
+            messagebox.showwarning(T("Full"), T("Table {0} already has {1} lines", self.NAMES[col], REWARD_SLOTS), parent=self)
             return
-        dlg = ItemPickDialog(self, f"Add reward (table {self.NAMES[col]})")
+        dlg = ItemPickDialog(self, T("Add reward (table {0})", self.NAMES[col]))
         self.wait_window(dlg)
         if dlg.result:
             self.r[col].append(dlg.result)
@@ -616,7 +616,7 @@ class RewardTable(ttk.Frame):
             return
         col, i = s
         iid, num, per = self.r[col][i]
-        dlg = ItemPickDialog(self, "Edit reward", iid, num, per)
+        dlg = ItemPickDialog(self, T("Edit reward"), iid, num, per)
         self.wait_window(dlg)
         if dlg.result:
             self.r[col][i] = dlg.result
@@ -637,7 +637,7 @@ class CratePicker(tk.Toplevel):
 
     def __init__(self, parent, current=None):
         super().__init__(parent)
-        self.title("Choose a supply crate")
+        self.title(T("Choose a supply crate"))
         self.geometry("900x600")
         self.configure(bg=TK_DARK["bg"])
         self.transient(parent)
@@ -648,13 +648,13 @@ class CratePicker(tk.Toplevel):
         frm.pack(fill="both", expand=True)
         top = ttk.Frame(frm)
         top.pack(fill="x", pady=(0, 6))
-        ttk.Label(top, text="Search:").pack(side="left")
+        ttk.Label(top, text=T("Search:")).pack(side="left")
         self.filter = tk.StringVar()
         e = ttk.Entry(top, textvariable=self.filter, width=30)
         e.pack(side="left", padx=6)
         self.filter.trace_add("write", lambda *a: self._draw())
         ttk.Label(top, foreground=MUTED,
-                  text="a quest name or an item; hover an icon for its name"
+                  text=T("a quest name or an item; hover an icon for its name")
                   ).pack(side="left")
         body = ttk.Frame(frm)
         body.pack(fill="both", expand=True)
@@ -674,8 +674,8 @@ class CratePicker(tk.Toplevel):
         bf.pack(fill="x", pady=(6, 0))
         self.tip = ttk.Label(bf, foreground=ACCENT)
         self.tip.pack(side="left")
-        ttk.Button(bf, text="Cancel", command=self.destroy).pack(side="right")
-        ttk.Button(bf, text="Choose", style="Save.TButton",
+        ttk.Button(bf, text=T("Cancel"), command=self.destroy).pack(side="right")
+        ttk.Button(bf, text=T("Choose"), style="Save.TButton",
                    command=self._ok).pack(side="right", padx=4)
         self.bind("<Escape>", lambda ev: self.destroy())
         self.bind("<Return>", lambda ev: self._ok())
@@ -768,9 +768,9 @@ class DonorDialog(tk.Toplevel):
     """Choose a monster block from another quest. candidates =
     [(label, block_dict)]. result = block dict or None."""
 
-    MONSTER_NOTE = ("Copies the whole monster block (difficulty rows, size, "
+    MONSTER_NOTE = (T("Copies the whole monster block (difficulty rows, size, "
                     "spawn type). Pick a quest on the SAME MAP so the game "
-                    "has spawn data for it, at a similar rank.")
+                    "has spawn data for it, at a similar rank."))
 
     def __init__(self, parent, title, candidates, note=MONSTER_NOTE):
         super().__init__(parent)
@@ -787,7 +787,7 @@ class DonorDialog(tk.Toplevel):
                   text=note).pack(anchor="w")
         sf = ttk.Frame(frm)
         sf.pack(fill="x", pady=4)
-        ttk.Label(sf, text="Filter:").pack(side="left")
+        ttk.Label(sf, text=T("Filter:")).pack(side="left")
         self.filter = tk.StringVar()
         e = ttk.Entry(sf, textvariable=self.filter)
         e.pack(side="left", fill="x", expand=True, padx=4)
@@ -797,8 +797,8 @@ class DonorDialog(tk.Toplevel):
         self.lb.bind("<Double-Button-1>", lambda ev: self._ok())
         bf = ttk.Frame(frm)
         bf.pack(fill="x", pady=(6, 0))
-        ttk.Button(bf, text="Cancel", command=self.destroy).pack(side="right")
-        ttk.Button(bf, text="Copy", command=self._ok).pack(side="right",
+        ttk.Button(bf, text=T("Cancel"), command=self.destroy).pack(side="right")
+        ttk.Button(bf, text=T("Copy"), command=self._ok).pack(side="right",
                                                            padx=4)
         self.bind("<Escape>", lambda ev: self.destroy())
         self._shown = []
@@ -831,8 +831,8 @@ class SlotTable(ttk.Frame):
                                  show="tree headings", height=min(n, 8),
                                  selectmode="browse", style="Items.Treeview")
         self.tree.column("#0", width=40, stretch=False)     # item icon
-        for c, w, t in (("slot", 44, "Slot"), ("item", 230, "Item"),
-                        ("num", 60, "Amount")):
+        for c, w, t in (("slot", 44, T("Slot")), ("item", 230, T("Item")),
+                        ("num", 60, T("Amount"))):
             self.tree.heading(c, text=t)
             self.tree.column(c, width=w, stretch=(c == "item"))
         vsb = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
@@ -842,8 +842,8 @@ class SlotTable(ttk.Frame):
         self.columnconfigure(0, weight=1)
         bf = ttk.Frame(self)
         bf.grid(row=2, column=0, sticky="w", pady=(4, 0))
-        ttk.Button(bf, text="Edit…", command=self._edit).pack(side="left")
-        ttk.Button(bf, text="Empty slot", command=self._clear).pack(
+        ttk.Button(bf, text=T("Edit…"), command=self._edit).pack(side="left")
+        ttk.Button(bf, text=T("Empty slot"), command=self._clear).pack(
             side="left", padx=4)
         self.tree.bind("<Double-Button-1>", lambda e: self._edit())
         self.slots = [[0, 0]] * n
@@ -874,7 +874,7 @@ class SlotTable(ttk.Frame):
         if i is None:
             return
         iid, num = self.slots[i]
-        dlg = ItemPickDialog(self, f"{self.title}: slot {i + 1}", iid,
+        dlg = ItemPickDialog(self, T("{0}: slot {1}", self.title, i + 1), iid,
                              num or 1, chance=False)
         self.wait_window(dlg)
         if dlg.result:
@@ -896,7 +896,7 @@ class QuestEditor(ttk.Frame):
        [(label, block)] for 'Copy from quest…'."""
 
     def __init__(self, parent, on_save, on_revert, donors=None,
-                 revert_label="Revert", arena_donors=None):
+                 revert_label=T("Revert"), arena_donors=None):
         super().__init__(parent)
         self.on_save = on_save
         self.on_revert = on_revert
@@ -926,7 +926,7 @@ class QuestEditor(ttk.Frame):
         self.head_map.pack(side="right", padx=(8, 0))
         txt = ttk.Frame(head)
         txt.pack(side="left", fill="x", expand=True, padx=(8, 0))
-        self.header = ttk.Label(txt, text="Select a quest", style="Title.TLabel")
+        self.header = ttk.Label(txt, text=T("Select a quest"), style="Title.TLabel")
         self.header.pack(anchor="w")
         sub = ttk.Frame(txt)
         sub.pack(fill="x")
@@ -939,18 +939,21 @@ class QuestEditor(ttk.Frame):
         self.ent = {}           # numeric fields shown as plain entries
         self.enum = {}          # numeric fields shown as dropdowns
         self.nb = ttk.Notebook(self)
-        self.nb.pack(fill="both", expand=True)
-        self.nb.add(self._tab_text(), text=" Text ")
-        self.nb.add(self._tab_settings(), text=" Settings ")
-        self.nb.add(self._tab_monsters(), text=" Monsters ")
-        self.nb.add(self._tab_invaders(), text=" Invaders ")
-        self.nb.add(self._tab_rewards(), text=" Rewards ")
-        self.nb.add(self._tab_arena(), text=" Arena ")
-        self.nb.add(self._tab_flags(), text=" Flags ")
+        self.nb.add(self._tab_text(), text=T(" Text "))
+        self.nb.add(self._tab_settings(), text=T(" Settings "))
+        self.nb.add(self._tab_monsters(), text=T(" Monsters "))
+        self.small = SmallMonsterTab(self.nb, self._current_map)
+        self.nb.add(self.small, text=T(" Small monsters "))
+        self.nb.add(self._tab_invaders(), text=T(" Invaders "))
+        self.nb.add(self._tab_rewards(), text=T(" Rewards "))
+        self.nb.add(self._tab_arena(), text=T(" Arena "))
+        self.nb.add(self._tab_flags(), text=T(" Flags "))
 
+        # the buttons first: in a small window the tabs shrink, not they
         bf = ttk.Frame(self)
-        bf.pack(fill="x", pady=6)
-        self.save_btn = ttk.Button(bf, text="Save quest  (Ctrl+S)",
+        bf.pack(fill="x", pady=6, side="bottom")
+        self.nb.pack(fill="both", expand=True)
+        self.save_btn = ttk.Button(bf, text=T("Save quest  (Ctrl+S)"),
                                    command=self.save, style="Save.TButton")
         self.save_btn.pack(side="left")
         ttk.Button(bf, text=revert_label, command=self._revert).pack(
@@ -964,21 +967,25 @@ class QuestEditor(ttk.Frame):
         tab = ttk.Frame(self.nb, padding=8)
         top = ttk.Frame(tab)
         top.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
-        ttk.Label(top, text="Language:").pack(side="left")
-        self.lang = tk.StringVar(value="en")
+        ttk.Label(top, text=T("Language:")).pack(side="left")
+        self.lang = tk.StringVar(value=lang.CODE if lang.CODE in LANGS else "en")
         cb = ttk.Combobox(top, textvariable=self.lang, values=LANGS, width=4,
                           state="readonly")
         cb.pack(side="left", padx=4)
         cb.bind("<<ComboboxSelected>>", lambda e: self._lang_changed())
+        self.lang_cb = cb
         self.all_langs = tk.BooleanVar(value=True)
-        ttk.Checkbutton(top, text="Write my text into all 5 language slots",
-                        variable=self.all_langs).pack(side="left", padx=16)
+        self.all_langs_cb = ttk.Checkbutton(
+            top, text=T("Write my text into all 5 language slots"),
+            variable=self.all_langs)
+        self.all_langs_cb.pack(side="left", padx=16)
         heights = {"name": 0, "client": 0, "objective": 2,
                    "sub_objective": 2, "failure": 2, "description": 8}
-        labels = {"name": "Name", "objective": "Objective",
-                  "sub_objective": "Sub objective", "failure": "Fail when",
-                  "client": "Client", "description": "Description"}
+        labels = {"name": T("Name"), "objective": T("Objective"),
+                  "sub_objective": T("Sub objective"), "failure": T("Fail when"),
+                  "client": T("Client"), "description": T("Description")}
         self.text_w = {}
+        self.text_en = {}       # English beside a Japanese quest's texts
         for r, f in enumerate(STRING_FIELDS, start=1):
             ttk.Label(tab, text=labels[f]).grid(row=r, column=0, sticky="nw",
                                                 pady=3, padx=(0, 8))
@@ -991,18 +998,50 @@ class QuestEditor(ttk.Frame):
                             **TK_DARK)
             w.grid(row=r, column=1, sticky="we", pady=3)
             self.text_w[f] = w
+            e = ttk.Label(tab, foreground=MUTED, justify="left")
+            e.grid(row=r, column=2, sticky="nw", pady=5, padx=(12, 0))
+            self.text_en[f] = e
         tab.columnconfigure(1, weight=1)
-        autowrap(ttk.Label(tab, foreground=MUTED, justify="left",
-                  text="The game shows the slot matching the console "
-                       "language (the US game has all 5 too). Untick the box "
-                       "to edit one language only. The game never wraps "
-                       "text: press Enter where a line should break. A "
-                       "description fits 7 lines of about 39 characters, a "
-                       "name about 40 (the board list shows about 23).")
-                 ).grid(row=len(STRING_FIELDS) + 1, column=1, sticky="we",
-                        pady=(8, 0))
+        self.text_hint = ttk.Label(tab, foreground=MUTED, justify="left",
+                                   text=self.TEXT_HINT)
+        autowrap(self.text_hint).grid(row=len(STRING_FIELDS) + 1, column=1,
+                                      columnspan=2, sticky="we", pady=(8, 0))
         self.loaded_text = {}
         return tab
+
+    TEXT_HINT = (T("The game shows the slot matching the console "
+                 "language (the US game has all 5 too). Untick the box "
+                 "to edit one language only. The game never wraps "
+                 "text: press Enter where a line should break. A "
+                 "description fits 7 lines of about 39 characters, a "
+                 "name about 40 (the board list shows about 23)."))
+    TEXT_HINT_JP = (T("Quests of the Japanese game have one text, in Japanese or "
+                    "plain English letters (no accents or emoji). Press Enter "
+                    "where a line should break. The game's own descriptions "
+                    "have 7 lines of up to 15 kana or kanji (30 English "
+                    "letters), its names up to 14 (28). A description has room "
+                    "for 217 letters in all (a kana or kanji counts as 2)."))
+    TEXT_HINT_EN = (T(" The text on the right is the US/EU game's for the same "
+                    "quest, to read only: the game shows the text on the left."))
+
+    def _show_langs(self):
+        """The language box for this quest: the 5 Western languages, or just
+        Japanese."""
+        jp = self.q.japanese
+        if self.lang.get() not in self.q.langs:
+            self.lang.set(self.q.langs[0])
+        self.lang_cb.config(values=self.q.langs)
+        if jp:
+            self.all_langs_cb.pack_forget()
+        else:
+            self.all_langs_cb.pack(side="left", padx=16)
+        self.text_hint.config(text=(self.TEXT_HINT_JP + (
+            self.TEXT_HINT_EN if GD.english(self.q, "name") else ""))
+            if jp else self.TEXT_HINT)
+        for f, w in self.text_w.items():
+            w.config(width=42 if jp else 70)
+            en = GD.english(self.q, f)
+            self.text_en[f].config(text=lf(en) if en else "")
 
     def _entry_row(self, parent, r, field, label, hint):
         ttk.Label(parent, text=label).grid(row=r, column=0, sticky="w",
@@ -1035,16 +1074,17 @@ class QuestEditor(ttk.Frame):
         tab.configure(padding=8)
         row = self._entry_row
 
-        g = ttk.LabelFrame(tab, text="Quest", padding=8)
+        g = ttk.LabelFrame(tab, text=T("Quest"), padding=8)
         g.pack(fill="x", pady=(0, 6))
-        ttk.Label(g, text="Map").grid(row=0, column=0, sticky="w", pady=2)
+        ttk.Label(g, text=T("Map")).grid(row=0, column=0, sticky="w", pady=2)
         self.map_var = tk.StringVar()
         self.map_cb = ttk.Combobox(
             g, textvariable=self.map_var, width=30, state="readonly",
             values=[f"{i}  {n}" for i, n in sorted(GD.MAP_NAMES.items())])
         self.map_cb.grid(row=0, column=1, columnspan=2, sticky="w", pady=2)
         self.map_cb.bind("<<ComboboxSelected>>",
-                         lambda e: self._refresh_all_stats())
+                         lambda e: (self._refresh_all_stats(),
+                                    self.small.refresh()))
         for r, (f, label, lo, hi, hint) in enumerate(SETTINGS_FIELDS, 1):
             row(g, r, f, label, hint or f"{lo}–{hi:,}")
         def note(parent, r, col, fg, text="", pady=0):
@@ -1060,16 +1100,16 @@ class QuestEditor(ttk.Frame):
         self._enum_row(g, r, "start_param")
         self.start_lbl = note(g, r + 1, 1, OK_FG)
         self._enum_row(g, r + 2, "enemy_lv")
-        note(g, r + 3, 1, MUTED, "The monsters' own code reads the rank tier: "
+        note(g, r + 3, 1, MUTED, T("The monsters' own code reads the rank tier: "
                                  "low (0–1), high (2–3) or G (4). It doesn't "
-                                 "change their HP; the difficulty rows do.")
+                                 "change their HP; the difficulty rows do."))
 
-        s = ttk.LabelFrame(tab, text="Supplies", padding=8)
+        s = ttk.LabelFrame(tab, text=T("Supplies"), padding=8)
         s.pack(fill="x", pady=6)
         s.columnconfigure(2, weight=1)
         cb = self._enum_row(s, 0, "supp_set_no")
         cb.grid_configure(columnspan=1)
-        ttk.Button(s, text="Browse crates…", command=self._browse_crates
+        ttk.Button(s, text=T("Browse crates…"), command=self._browse_crates
                    ).grid(row=0, column=2, sticky="w", padx=6)
         # what's in the crate, as the game's item icons
         self.crate_box = ttk.Frame(s)
@@ -1086,27 +1126,27 @@ class QuestEditor(ttk.Frame):
                                   lambda e: self._update_crate(), add="+")
         self.supply_lbl = note(s, 6, 0, OK_FG, pady=(6, 0))
         self.supply_warn = note(s, 7, 0, ERR_FG)
-        note(s, 8, 0, MUTED, "Read from the game code and checked in-game. "
+        note(s, 8, 0, MUTED, T("Read from the game code and checked in-game. "
                              "For supplies the quest's rank comes from its "
                              "quest number, not its star rank. The timed "
                              "delivery follows the time limit: every game "
                              "quest that uses it is 50 minutes, the only "
-                             "length where it always comes.", pady=(4, 0))
+                             "length where it always comes."), pady=(4, 0))
 
-        o = ttk.LabelFrame(tab, text="Objective (what clears the quest)",
+        o = ttk.LabelFrame(tab, text=T("Objective (what clears the quest)"),
                            padding=8)
         o.pack(fill="x", pady=6)
-        ttk.Label(o, text="Combine").grid(row=0, column=0, sticky="w")
+        ttk.Label(o, text=T("Combine")).grid(row=0, column=0, sticky="w")
         self.clr_var = tk.StringVar()
         ttk.Combobox(o, textvariable=self.clr_var, width=16, state="readonly",
                      values=[f"{k}  {v}" for k, v in CLR_PATTERNS.items()]
                      ).grid(row=0, column=1, sticky="w", pady=2)
-        ttk.Button(o, text="Hunt all large monsters", command=self._hunt_all
+        ttk.Button(o, text=T("Hunt all large monsters"), command=self._hunt_all
                    ).grid(row=0, column=2, columnspan=3, sticky="w", padx=4)
         self.obj = {}
         for i, k in enumerate(("obj1", "obj2")):
             r0 = 1 + i * 2
-            ttk.Label(o, text=f"Target {'AB'[i]}").grid(row=r0, column=0,
+            ttk.Label(o, text=T("Target {0}", 'AB'[i])).grid(row=r0, column=0,
                                                        sticky="w", pady=(6, 0))
             tv = tk.StringVar()
             tcb = ttk.Combobox(o, textvariable=tv, width=18,
@@ -1116,7 +1156,7 @@ class QuestEditor(ttk.Frame):
             idcb = ttk.Combobox(o, textvariable=idv, width=26,
                                 values=MON_CHOICES[1:])
             idcb.grid(row=r0, column=2, sticky="w", padx=4, pady=(6, 0))
-            ttk.Label(o, text="count").grid(row=r0, column=3, sticky="e",
+            ttk.Label(o, text=T("count")).grid(row=r0, column=3, sticky="e",
                                             pady=(6, 0))
             nv = ttk.Entry(o, width=7)
             nv.grid(row=r0, column=4, sticky="w", padx=4, pady=(6, 0))
@@ -1131,7 +1171,7 @@ class QuestEditor(ttk.Frame):
         self.obj_text.grid(row=5, column=0, columnspan=6, sticky="we",
                            pady=(8, 0))
         autowrap(ttk.Label(o, foreground=MUTED, justify="left",
-                  text="Changing monsters does NOT change the objective: if "
+                  text=T("Changing monsters does NOT change the objective: if "
                        "you swap the target monster, update Target A/B too or "
                        "the quest can't be completed. Deliver targets are "
                        "item ids.\n"
@@ -1139,14 +1179,14 @@ class QuestEditor(ttk.Frame):
                        "3–5 monster quests name only the last one or two "
                        "and set Multi-monster order (Advanced tab) so the "
                        "monsters come in one after another. Hunt all large "
-                       "monsters sets this up from the Monsters tab."
+                       "monsters sets this up from the Monsters tab.")
                   )).grid(row=6, column=0, columnspan=6, sticky="we",
                           pady=(4, 0))
 
-        j = ttk.LabelFrame(tab, text="Who can join", padding=8)
+        j = ttk.LabelFrame(tab, text=T("Who can join"), padding=8)
         j.pack(fill="x", pady=6)
         self.cond_vars = []
-        for i, label in enumerate(("Rule 1", "Rule 2")):
+        for i, label in enumerate((T("Rule 1"), T("Rule 2"))):
             ttk.Label(j, text=label).grid(row=i, column=0, sticky="w", pady=2,
                                           padx=(0, 8))
             v = tk.StringVar()
@@ -1155,7 +1195,7 @@ class QuestEditor(ttk.Frame):
             cb.grid(row=i, column=1, sticky="w", pady=2)
             cb.bind("<<ComboboxSelected>>", lambda e: self._rules_changed())
             self.cond_vars.append(v)
-        ttk.Label(j, text="Board text").grid(row=2, column=0, sticky="w",
+        ttk.Label(j, text=T("Board text")).grid(row=2, column=0, sticky="w",
                                              pady=2, padx=(0, 8))
         self.req_var = tk.StringVar()
         rcb = ttk.Combobox(j, textvariable=self.req_var, width=46,
@@ -1170,7 +1210,7 @@ class QuestEditor(ttk.Frame):
                            text=JOIN_HELP)).grid(row=4, column=0, columnspan=3,
                                                  sticky="we", pady=(4, 0))
 
-        a = ttk.LabelFrame(tab, text="Advanced", padding=8)
+        a = ttk.LabelFrame(tab, text=T("Advanced"), padding=8)
         a.pack(fill="x", pady=6)
         a.columnconfigure(2, weight=1)
         (f, label, lo, hi, hint), *rest = ADVANCED_FIELDS
@@ -1213,7 +1253,7 @@ class QuestEditor(ttk.Frame):
         self._blank_small = tk.PhotoImage(width=24, height=24)
         self.mon = []
         for slot in range(MON_SLOTS):
-            lf_ = ttk.LabelFrame(tab, text=f"Monster {slot + 1}", padding=6)
+            lf_ = ttk.LabelFrame(tab, text=T("Monster {0}", slot + 1), padding=6)
             lf_.pack(fill="x", pady=3)
             row = {"var": tk.StringVar(value=EMPTY)}
             refresh = (lambda s: lambda ev: self._refresh_stats(s))(slot)
@@ -1240,10 +1280,10 @@ class QuestEditor(ttk.Frame):
             entry(cnt, "Num", 4).pack(side="left")
             head.add(cnt)
             btns = ttk.Frame(head)
-            ttk.Button(btns, text="Copy from quest…",
+            ttk.Button(btns, text=T("Copy from quest…"),
                        command=lambda s=slot: self._copy_from(s)).pack(
                 side="left", padx=(0, 6))
-            ttk.Button(btns, text="Clear",
+            ttk.Button(btns, text=T("Clear"),
                        command=lambda s=slot: self._clear_slot(s)).pack(
                 side="left")
             head.add(btns, gap=8)
@@ -1349,8 +1389,8 @@ class QuestEditor(ttk.Frame):
         if img is None:
             c.create_text(MAP_PX // 2, MAP_PX // 2, fill=MUTED,
                           justify="center", width=MAP_PX - 40,
-                          text="The map picture comes from your game files; "
-                               "none was found for this map.")
+                          text=T("The map picture comes from your game files; "
+                               "none was found for this map."))
         else:
             c.create_image(0, 0, image=img, anchor="nw")
         shown_of = GD.AREA_SHOWN.get(qmap)
@@ -1364,8 +1404,8 @@ class QuestEditor(ttk.Frame):
         legend = []                 # (kind, em, name, where)
         for a, w in self._start_marks(qmap):
             at.setdefault(a, []).append(("you", w))
-        legend.append(("you", None, "Hunters", GD.start_text(
-            qmap, self._num_or("start_param", 0)).replace("always ", "")))
+        legend.append(("you", None, T("Hunters"), GD.start_text(
+            qmap, self._num_or("start_param", 0)).replace(T("always "), "")))
         for row in self.mon:
             sel = row["var"].get()
             if sel == EMPTY or not sel.strip():
@@ -1388,18 +1428,18 @@ class QuestEditor(ttk.Frame):
                 legend.append(("mon", em, name, GD.spawn_area_text(qmap, a)))
             else:
                 legend.append(("mon", em, name,
-                               "start area not known on this map"))
+                               T("start area not known on this map")))
         # invaders the quest can get, where the game's list sends them
         invaders = self._invader_marks(qmap)
         if invaders:
-            legend.append(("head", None, "Possible invaders", ""))
+            legend.append(("head", None, T("Possible invaders"), ""))
         for em, a, w in invaders:
             if a is not None:
                 at.setdefault(a, []).append(("inv", (em, w)))
             legend.append(("inv", em, GD.mon_name(em),
                            (GD.area_text(qmap, a) if a is not None
-                            else "no start area on this map")
-                           + f" · {w}% of picks"))
+                            else T("no start area on this map"))
+                           + T(" · {0}% of picks", w)))
         for a, marks in at.items():
             p = xy(a)
             if not p:
@@ -1488,7 +1528,7 @@ class QuestEditor(ttk.Frame):
         tab = sf.inner
         tab.configure(padding=8)
         help_fold(tab, INVADER_HELP).pack(fill="x", pady=(0, 6))
-        box = ttk.LabelFrame(tab, text="Invaders", padding=8)
+        box = ttk.LabelFrame(tab, text=T("Invaders"), padding=8)
         box.pack(fill="x", pady=(0, 6))
         g = ttk.Frame(box)
         g.pack(fill="x")
@@ -1496,7 +1536,7 @@ class QuestEditor(ttk.Frame):
             self._entry_row(g, r, f, label, hint).bind(
                 "<KeyRelease>", lambda e: self._update_invaders())
         r = len(INVADER_FIELDS)
-        ttk.Label(g, text="Invader list (NoraSetTable)").grid(
+        ttk.Label(g, text=T("Invader list (NoraSetTable)")).grid(
             row=r, column=0, sticky="w", pady=2, padx=(0, 8))
         self.inv_var = tk.StringVar()
         icb = ttk.Combobox(g, textvariable=self.inv_var, width=60,
@@ -1506,12 +1546,12 @@ class QuestEditor(ttk.Frame):
         self.pekko_var = tk.BooleanVar()
         ttk.Checkbutton(g, variable=self.pekko_var,
                         command=self._update_invaders,
-                        text="Qurupeco quest: skip the 2-minute timer "
-                             "(NoraPekko)").grid(
+                        text=T("Qurupeco quest: skip the 2-minute timer "
+                             "(NoraPekko)")).grid(
             row=r + 1, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self.inv_state = autowrap(ttk.Label(box, justify="left"))
         self.inv_state.pack(fill="x", pady=(6, 0))
-        p = ttk.LabelFrame(tab, text="Possible invaders", padding=8)
+        p = ttk.LabelFrame(tab, text=T("Possible invaders"), padding=8)
         p.pack(fill="x", pady=6)
         self.inv_lbl = autowrap(ttk.Label(p, foreground=OK_FG,
                                           justify="left"))
@@ -1520,10 +1560,10 @@ class QuestEditor(ttk.Frame):
                                            justify="left"))
         self.inv_warn.pack(fill="x", pady=(4, 0))
         autowrap(ttk.Label(p, foreground=MUTED, justify="left", text=(
-            "HP and strength use the invader's own difficulty rows from the "
+            T("HP and strength use the invader's own difficulty rows from the "
             "list. A monster only appears once the player has unlocked its "
             "star rank (online, the room's), so early-game players may see "
-            "fewer of them."))).pack(fill="x", pady=(6, 0))
+            "fewer of them.")))).pack(fill="x", pady=(6, 0))
         return sf
 
     def _tab_rewards(self):
@@ -1540,41 +1580,41 @@ class QuestEditor(ttk.Frame):
         self.arena_state.pack(fill="x", pady=(0, 6))
         body = self.arena_body = ttk.Frame(tab)
 
-        tb = ttk.LabelFrame(body, text="Rank times", padding=8)
+        tb = ttk.LabelFrame(body, text=T("Rank times"), padding=8)
         tb.pack(fill="x", pady=(0, 6))
         self.arena_time = {}
         for r, (f, label) in enumerate((
-                ("arena_time_s", "S rank: clear in under (m:ss)"),
-                ("arena_time_a", "A rank: clear in under (m:ss)"))):
+                ("arena_time_s", T("S rank: clear in under (m:ss)")),
+                ("arena_time_a", T("A rank: clear in under (m:ss)")))):
             ttk.Label(tb, text=label).grid(row=r, column=0, sticky="w",
                                            padx=(0, 8), pady=2)
             e = ttk.Entry(tb, width=8)
             e.grid(row=r, column=1, sticky="w", pady=2)
             self.arena_time[f] = e
         ttk.Label(tb, foreground=MUTED, text=(
-            "B rank is always 30:00. The game's own arena quests ask for S "
-            "in 4:00–12:00 and A in 6:00–20:00.")).grid(
+            T("B rank is always 30:00. The game's own arena quests ask for S "
+            "in 4:00–12:00 and A in 6:00–20:00."))).grid(
             row=2, column=0, columnspan=2, sticky="w", pady=(2, 0))
 
-        gb = ttk.LabelFrame(body, text="Gear sets", padding=8)
+        gb = ttk.LabelFrame(body, text=T("Gear sets"), padding=8)
         gb.pack(fill="x", pady=6)
         top = ttk.Frame(gb)
         top.pack(fill="x")
-        ttk.Label(top, text="Set").pack(side="left")
+        ttk.Label(top, text=T("Set")).pack(side="left")
         self.set_var = tk.StringVar()
         self.set_cb = ttk.Combobox(top, textvariable=self.set_var,
                                    state="readonly", width=52)
         self.set_cb.pack(side="left", padx=6)
         self.set_cb.bind("<<ComboboxSelected>>",
                          lambda e: self._arena_pick_set())
-        ttk.Button(top, text="Copy set from quest…",
+        ttk.Button(top, text=T("Copy set from quest…"),
                    command=self._arena_copy).pack(side="left", padx=(12, 2))
-        ttk.Button(top, text="Empty set", command=self._arena_clear).pack(
+        ttk.Button(top, text=T("Empty set"), command=self._arena_clear).pack(
             side="left", padx=2)
 
         eq = ttk.Frame(gb)
         eq.pack(fill="x", pady=(8, 0))
-        ttk.Label(eq, text="Weapon").grid(row=0, column=0, sticky="w",
+        ttk.Label(eq, text=T("Weapon")).grid(row=0, column=0, sticky="w",
                                           padx=(0, 8), pady=2)
         self.wtype_var = tk.StringVar()
         wt = ttk.Combobox(eq, textvariable=self.wtype_var, state="readonly",
@@ -1598,7 +1638,7 @@ class QuestEditor(ttk.Frame):
                 row=r, column=1, columnspan=2, sticky="w", pady=2)
             self.armor_var[slot] = v
         r = len(ARENA_ARMOR_ROWS) + 1
-        ttk.Label(eq, text="Talisman").grid(row=r, column=0, sticky="w",
+        ttk.Label(eq, text=T("Talisman")).grid(row=r, column=0, sticky="w",
                                             padx=(0, 8), pady=2)
         self.charm_var = tk.StringVar()
         ttk.Combobox(eq, textvariable=self.charm_var, state="readonly",
@@ -1607,7 +1647,7 @@ class QuestEditor(ttk.Frame):
             row=r, column=1, columnspan=2, sticky="w", pady=2)
         self.skill_var, self.pts_var = [], []
         for k in range(2):
-            ttk.Label(eq, text=f"Talisman skill {k + 1}").grid(
+            ttk.Label(eq, text=T("Talisman skill {0}", k + 1)).grid(
                 row=r + 1 + k, column=0, sticky="w", padx=(0, 8), pady=2)
             sv, pv = tk.StringVar(), tk.StringVar()
             ttk.Combobox(eq, textvariable=sv, state="readonly", width=24,
@@ -1615,7 +1655,7 @@ class QuestEditor(ttk.Frame):
                 row=r + 1 + k, column=1, columnspan=2, sticky="w", pady=2)
             pf = ttk.Frame(eq)
             pf.grid(row=r + 1 + k, column=3, sticky="w", padx=6)
-            ttk.Label(pf, text="points").pack(side="left")
+            ttk.Label(pf, text=T("points")).pack(side="left")
             ttk.Spinbox(pf, from_=-10, to=20, textvariable=pv,
                         width=5).pack(side="left", padx=4)
             self.skill_var.append(sv)
@@ -1623,9 +1663,9 @@ class QuestEditor(ttk.Frame):
 
         pouches = ttk.Frame(gb)
         pouches.pack(fill="x", pady=(10, 0))
-        self.pouch = SlotTable(pouches, "Item pouch", 24)
+        self.pouch = SlotTable(pouches, T("Item pouch"), 24)
         self.pouch.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        self.ammo = SlotTable(pouches, "Ammo pouch (bowguns)", 8)
+        self.ammo = SlotTable(pouches, T("Ammo pouch (bowguns)"), 8)
         self.ammo.pack(side="left", fill="x", expand=True)
         return sf
 
@@ -1635,7 +1675,7 @@ class QuestEditor(ttk.Frame):
         tab.configure(padding=8)
         top = ttk.Frame(tab)
         top.pack(fill="x")
-        ttk.Label(top, text="Category flags (hex):").pack(side="left")
+        ttk.Label(top, text=T("Category flags (hex):")).pack(side="left")
         self.cat_var = tk.StringVar()
         ce = ttk.Entry(top, textvariable=self.cat_var, width=22)
         ce.pack(side="left", padx=6)
@@ -1644,18 +1684,18 @@ class QuestEditor(ttk.Frame):
                                           justify="left"))
         self.cat_sum.pack(fill="x", pady=(4, 6))
         autowrap(ttk.Label(tab, foreground=MUTED, justify="left",
-                  text="Capcom's quest Category bit field. Only the HP x0.55 "
+                  text=T("Capcom's quest Category bit field. Only the HP x0.55 "
                        "bits are confirmed in the game code; the rest are "
                        "labeled by which base quests use them. To make a "
                        "quest behave like another kind (e.g. a Harvest Tour), "
-                       "copy that kind's bits.")).pack(fill="x", pady=(0, 6))
+                       "copy that kind's bits."))).pack(fill="x", pady=(0, 6))
         grid = ttk.Frame(tab)
         grid.pack(fill="x")
         self.cat_bits = []
         for b in range(32):
             v = tk.BooleanVar()
             info = GD.FLAG_BITS[b]
-            ex = (f" — e.g. {info['examples'][0]}" if info["examples"]
+            ex = (T(" — e.g. {0}", GD.quest_tag(info['examples'][0])) if info["examples"]
                   and not info["confirmed"] else "")
             cb = ttk.Checkbutton(
                 grid, variable=v, command=self._cat_ticked,
@@ -1675,7 +1715,7 @@ class QuestEditor(ttk.Frame):
     def clear(self):
         """Show nothing (e.g. after the quest was deleted)."""
         self.q = self.base = None
-        self.header.config(text="Select a quest")
+        self.header.config(text=T("Select a quest"))
         self.subheader.config(text="")
         self._update_header()
         self.msg.config(text="")
@@ -1693,6 +1733,7 @@ class QuestEditor(ttk.Frame):
         self.subheader.config(text=subtitle)
         q = self.q
         # text
+        self._show_langs()
         self._fill_text()
         # settings
         for f, e in self.ent.items():
@@ -1726,6 +1767,7 @@ class QuestEditor(ttk.Frame):
         # rewards
         self.rewards.set(q.reward1, q.reward2)
         self._arena_load()
+        self.small.load(q)
         # flags
         self.cat_var.set(f"0x{q.get('category'):X}")
         self._cat_typed()
@@ -1747,23 +1789,25 @@ class QuestEditor(ttk.Frame):
         if not q.arena_sets:
             self.arena_body.pack_forget()
             self.arena_state.config(text=(
-                f"#{no} has no gear sets. To make an arena quest, open the "
-                f"quest4 pack in the DLC / Event tab and use New quest… with "
-                f"a Grudge Match or Challenge quest as the template (or edit "
-                f"a Challenge quest that's already there)."))
+                T("#{0} has no gear sets. To make an arena quest, open the "
+                  "quest4 pack in the DLC / Event tab and use New quest… "
+                  "with a Grudge Match or Challenge quest as the template "
+                  "(or edit a Challenge quest that's already there).",
+                  no)))
             return
         self.arena_body.pack(fill="x")
         listed = no in GD.GRUDGE_LISTED or no in GD.CHALLENGE_LISTED
         wrong_pack = GD.arena_pack_problem(no, self.pack_name)
         self.arena_state.config(text=(
-            f"{kind} quest: the player picks one of these "
-            f"{len(q.arena_sets)} sets." +
-            ("" if listed else f" #{no} isn't on the Arena Clerk's list, so "
-             f"the game won't show it.") +
+            T("{0} quest: the player picks one of these {1} sets.", kind, len(q.arena_sets)) +
+            ("" if listed else T(" #{0} isn't on the Arena Clerk's list, so "
+                                 "the game won't show it.",
+                                 no)) +
             (f" {wrong_pack[0][0].upper()}{wrong_pack[0][1:]}."
              if wrong_pack else "") if kind else
-            f"Event quests carry {len(q.arena_sets)} blank gear sets; the "
-            f"game only hands sets out on arena quests."))
+            T("Event quests carry {0} blank gear sets; the game only hands "
+              "sets out on arena quests.",
+              len(q.arena_sets))))
         for f, e in self.arena_time.items():
             e.delete(0, "end")
             e.insert(0, GD.clock(q.get(f)))
@@ -1772,7 +1816,7 @@ class QuestEditor(ttk.Frame):
 
     def _arena_refresh_sets(self):
         self.set_cb.config(values=[
-            f"Set {i + 1}  ·  {GD.arena_set_summary(g)}"
+            T("Set {0}  ·  {1}", i + 1, GD.arena_set_summary(g))
             for i, g in enumerate(self.arena_work)])
         self.set_cb.current(self.arena_cur)
 
@@ -1803,27 +1847,27 @@ class QuestEditor(ttk.Frame):
                                    for i, n in GD.equip_choices(t)])
 
     def _arena_wtype(self):
-        t = parse_int(self.wtype_var.get(), "Weapon type")
+        t = parse_int(self.wtype_var.get(), T("Weapon type"))
         self._arena_weapon_list(t)
-        self.wpn_var.set(id_choice(0, "(none)"))
+        self.wpn_var.set(id_choice(0, T("(none)")))
 
     def _arena_commit(self):
         """Widgets -> self.arena_work[self.arena_cur]."""
         if not self.arena_work:
             return
         g = copy.deepcopy(self.arena_work[self.arena_cur])
-        wid = parse_int(self.wpn_var.get() or "0", "Weapon")
-        t = (parse_int(self.wtype_var.get(), "Weapon type")
+        wid = parse_int(self.wpn_var.get() or "0", T("Weapon"))
+        t = (parse_int(self.wtype_var.get(), T("Weapon type"))
              if self.wtype_var.get() else g["equip"][0][0])
         g["equip"][0] = [t if wid else 0, wid]
         for slot, v in self.armor_var.items():
             g["equip"][slot] = [ARENA_SLOT_TYPE[slot],
-                                parse_int(v.get() or "0", "Armor")]
+                                parse_int(v.get() or "0", T("Armor"))]
         g["equip"][8] = [6, parse_int(self.charm_var.get() or "0",
-                                      "Talisman")]
+                                      T("Talisman"))]
         for k in range(2):
-            sk = parse_int(self.skill_var[k].get() or "0", "Talisman skill")
-            pts = parse_int(self.pts_var[k].get() or "0", "Skill points")
+            sk = parse_int(self.skill_var[k].get() or "0", T("Talisman skill"))
+            pts = parse_int(self.pts_var[k].get() or "0", T("Skill points"))
             old_sk, old_raw = g["skills"][k]
             if sk == old_sk and pts == skill_points(old_raw):
                 continue                      # keep the stored bytes as-is
@@ -1843,7 +1887,7 @@ class QuestEditor(ttk.Frame):
         try:
             self._arena_commit()
         except ValueError as e:
-            messagebox.showerror("Gear set", str(e), parent=self)
+            messagebox.showerror(T("Gear set"), str(e), parent=self)
             self.set_cb.current(self.arena_cur)
             return
         self.arena_cur = self.set_cb.current()
@@ -1853,13 +1897,13 @@ class QuestEditor(ttk.Frame):
     def _arena_copy(self):
         cands = self.arena_donors() if self.arena_donors else []
         if not cands:
-            messagebox.showinfo("Copy set", "No gear sets to copy from "
+            messagebox.showinfo(T("Copy set"), T("No gear sets to copy from "
                                 "(the base game's arena quests weren't "
-                                "found).", parent=self)
+                                "found)."), parent=self)
             return
-        dlg = DonorDialog(self, f"Copy into set {self.arena_cur + 1}", cands,
-                          note="Copies the whole set: weapon, armor, "
-                               "talisman and both pouches.")
+        dlg = DonorDialog(self, T("Copy into set {0}", self.arena_cur + 1), cands,
+                          note=T("Copies the whole set: weapon, armor, "
+                               "talisman and both pouches."))
         self.wait_window(dlg)
         if dlg.result:
             self.arena_work[self.arena_cur] = dlg.result
@@ -1881,8 +1925,8 @@ class QuestEditor(ttk.Frame):
             return
         self._arena_commit()
         for f, e in self.arena_time.items():
-            v = parse_clock(e.get(), "S rank time" if f.endswith("s")
-                            else "A rank time")
+            v = parse_clock(e.get(), T("S rank time") if f.endswith("s")
+                            else T("A rank time"))
             if v != q.get(f):
                 q.set(f, v)
         for i, g in enumerate(self.arena_work):
@@ -1890,7 +1934,7 @@ class QuestEditor(ttk.Frame):
                 q.set_arena_set(i, g)
 
     def _fill_text(self):
-        li = LANGS.index(self.lang.get())
+        li = self.q.langs.index(self.lang.get())
         self.loaded_text = {}
         for f, w in self.text_w.items():
             raw = self.q.get_string(f, li)
@@ -1952,10 +1996,11 @@ class QuestEditor(ttk.Frame):
             defaults = dict(zip(NANDO_FIELDS, rows), Num=1, Size=100)
             for f, _ in MON_UI:
                 self._set_mon(row, f, defaults.get(f, 0))
-            self.msg.config(text=f"Monster {slot + 1}: filled in count 1, "
-                                 f"size 100 and the difficulty rows of the "
-                                 f"quest's other monster. Copy from quest… "
-                                 f"gives the game's own values.",
+            self.msg.config(text=T("Monster {0}: filled in count 1, size "
+                                   "100 and the difficulty rows of the "
+                                   "quest's other monster. Copy from quest… "
+                                   "gives the game's own values.",
+                                   slot + 1),
                             foreground=MUTED)
         self._refresh_stats(slot)
 
@@ -1970,16 +2015,14 @@ class QuestEditor(ttk.Frame):
         qmap = self._current_map()
         cands = self.donors(em, qmap)
         if not cands:
-            messagebox.showinfo("Copy from quest", "No base-game quest has "
-                                "that monster.", parent=self)
+            messagebox.showinfo(T("Copy from quest"), T("No base-game quest has "
+                                "that monster."), parent=self)
             return
-        dlg = DonorDialog(self, f"Copy a monster into slot {slot + 1}", cands)
+        dlg = DonorDialog(self, T("Copy a monster into slot {0}", slot + 1), cands)
         self.wait_window(dlg)
         if dlg.result:
             self._fill_slot(slot, dlg.result)
-            self.msg.config(text=f"Monster {slot + 1}: copied "
-                                 f"{GD.mon_name(dlg.result['Type'])} — "
-                                 f"not saved yet", foreground=MUTED)
+            self.msg.config(text=T("Monster {0}: copied {1} — not saved yet", slot + 1, GD.mon_name(dlg.result['Type'])), foreground=MUTED)
 
     def _current_map(self):
         try:
@@ -2017,8 +2060,8 @@ class QuestEditor(ttk.Frame):
         elif not em and shown:
             for k in ("body", "stats", "warn"):
                 row[k].pack_forget()
-        row["lf"].configure(text=f"Monster {slot + 1}"
-                                 + ("" if em else "  ·  empty"))
+        row["lf"].configure(text=T("Monster {0}", slot + 1)
+                                 + ("" if em else T("  ·  empty")))
         self._update_map()
 
     def _refresh_slot(self, slot):
@@ -2062,7 +2105,7 @@ class QuestEditor(ttk.Frame):
                             for i in range(len(pts))]
                     if pts else [], state="readonly" if pts else "normal")
         try:
-            v = parse_int(w.get() or "0", "Spawn type")
+            v = parse_int(w.get() or "0", T("Spawn type"))
         except ValueError:
             return
         t = GD.spawn_choice(v, pts, qmap)
@@ -2175,7 +2218,7 @@ class QuestEditor(ttk.Frame):
             order.append(em)             # by last appearance
             total[em] = total.get(em, 0) + n
         if not order:
-            self.msg.config(text="Pick the monsters first (Monsters tab).",
+            self.msg.config(text=T("Pick the monsters first (Monsters tab)."),
                             foreground=ERR_FG)
             return
         try:
@@ -2203,17 +2246,17 @@ class QuestEditor(ttk.Frame):
             self.enum["ren_pattern"].set(enum_choice("ren_pattern", new_ren))
         self._update_objective()
         self.msg.config(
-            text="Objective set to hunt every large monster"
-                 + (f"; Multi-monster order set to {new_ren}"
+            text=T("Objective set to hunt every large monster")
+                 + (T("; Multi-monster order set to {0}", new_ren)
                     if new_ren != ren else "")
-                 + ". Update the objective text on the Text tab to match.",
+                 + T(". Update the objective text on the Text tab to match."),
             foreground=MUTED)
 
     def _update_objective(self):
         try:
             q = Quest(self.base)
             self._apply_objective(q)
-            self.obj_text.config(text="Reads as: " + q.objective_text(
+            self.obj_text.config(text=T("Reads as: ") + q.objective_text(
                 GD.mon_name, GD.item_name))
         except (ValueError, QuestFormatError):
             self.obj_text.config(text="")
@@ -2240,9 +2283,9 @@ class QuestEditor(ttk.Frame):
         self._cat_summary(cat)
 
     def _cat_summary(self, cat):
-        cut = (" Monster HP is multiplied by 0.55 on this quest."
+        cut = (T(" Monster HP is multiplied by 0.55 on this quest.")
                if cat & GD.HP_CUT_MASK else "")
-        self.cat_sum.config(text=f"Set: {GD.category_summary(cat)}.{cut}")
+        self.cat_sum.config(text=T("Set: {0}.{1}", GD.category_summary(cat), cut))
         if not self._loading:
             self._refresh_all_stats()
 
@@ -2250,10 +2293,10 @@ class QuestEditor(ttk.Frame):
     def _apply_text(self, q, commit=False):
         """Write changed text boxes into q. commit=True also marks them as
         the new baseline (used when switching the shown language)."""
-        li = LANGS.index(self.lang.get())
-        langs = range(len(LANGS)) if self.all_langs.get() else [li]
+        li = q.langs.index(self.lang.get())
+        langs = None if self.all_langs.get() or q.japanese else [li]
         for f, w in self.text_w.items():
-            cur = w.get() if isinstance(w, ttk.Entry) else crlf(
+            cur = w.get() if isinstance(w, ttk.Entry) else q.line_breaks(
                 w.get("1.0", "end-1c"))
             if cur != self.loaded_text.get(f):
                 q.set_string(f, cur, langs=langs)
@@ -2262,9 +2305,9 @@ class QuestEditor(ttk.Frame):
 
     def _join_values(self):
         """(board text, rule 1, rule 2) as shown; raises ValueError."""
-        return (parse_int(self.req_var.get(), "Board text"),
-                parse_int(self.cond_vars[0].get(), "Rule 1"),
-                parse_int(self.cond_vars[1].get(), "Rule 2"))
+        return (parse_int(self.req_var.get(), T("Board text")),
+                parse_int(self.cond_vars[0].get(), T("Rule 1")),
+                parse_int(self.cond_vars[1].get(), T("Rule 2")))
 
     def _rules_changed(self):
         """A rule changed: switch the board text to one that describes it."""
@@ -2287,7 +2330,7 @@ class QuestEditor(ttk.Frame):
                                                 for p in problems),
                                  foreground=ERR_FG)
         else:
-            self.join_lbl.config(text="Board text matches the rules.",
+            self.join_lbl.config(text=T("Board text matches the rules."),
                                  foreground=OK_FG)
 
     def _main_ems(self):
@@ -2321,10 +2364,10 @@ class QuestEditor(ttk.Frame):
     def _inv_values(self):
         """(start %, per-try %, max, list, Qurupeco) as shown; raises
         ValueError."""
-        return (parse_int(self.ent["nora_set_per"].get(), "Start chance"),
-                parse_int(self.ent["nora_per_type"].get(), "Chance per try"),
-                parse_int(self.ent["nora_set_max"].get(), "Max invaders"),
-                parse_int(self.inv_var.get(), "Invader list"),
+        return (parse_int(self.ent["nora_set_per"].get(), T("Start chance")),
+                parse_int(self.ent["nora_per_type"].get(), T("Chance per try")),
+                parse_int(self.ent["nora_set_max"].get(), T("Max invaders")),
+                parse_int(self.inv_var.get(), T("Invader list")),
                 self.pekko_var.get())
 
     def _update_invaders(self):
@@ -2338,38 +2381,40 @@ class QuestEditor(ttk.Frame):
         up_to = min(mx, GD.INVADER_HARD_MAX)
         peco = bool(GD.QURUPECOS & set(self._main_ems()))
         if peco and (per or pekko):
-            state = (f"Invaders come when the Qurupeco calls, up to {up_to}. "
-                     f"The game keeps one waiting from the start, so the "
-                     f"2-minute timer can't run; the box above makes no "
-                     f"visible difference here."
-                     + (" The area shows as unstable." if per else ""))
+            state = (T("Invaders come when the Qurupeco calls, up to {0}. "
+                       "The game keeps one waiting from the start, so the "
+                       "2-minute timer can't run; the box above makes no "
+                       "visible difference here.",
+                       up_to)
+                     + (T(" The area shows as unstable.") if per else ""))
         elif pekko:
-            state = ("No invaders: the 2-minute timer is skipped and there's "
-                     "no Qurupeco to call them."
-                     + (" The area still shows as unstable." if per else ""))
+            state = (T("No invaders: the 2-minute timer is skipped and there's "
+                     "no Qurupeco to call them.")
+                     + (T(" The area still shows as unstable.") if per else ""))
         elif per:
-            state = (f"Unstable area. {per}% of runs can have invaders; in "
-                     f"those, the game tries every 2 minutes while no invader "
-                     f"is up, with a {per_try}% chance (20 lower after each "
-                     f"invader), up to {up_to}.")
+            state = (T("Unstable area. {0}% of runs can have invaders; in "
+                       "those, the game tries every 2 minutes while no "
+                       "invader is up, with a {1}% chance (20 lower after "
+                       "each invader), up to {2}.",
+                       per, per_try, up_to))
             big = self._main_count()
             if big >= 2:
-                down = "one of them is" if big == 2 else f"{big - 1} are"
-                state += (f" The timer also waits while two or more of the "
-                          f"quest's large monsters are up: with {big} here, "
-                          f"the first try comes 2 minutes after {down} "
-                          f"down.")
+                down = T("one of them is") if big == 2 else T("{0} are", big - 1)
+                state += (T(" The timer also waits while two or more of the "
+                            "quest's large monsters are up: with {0} here, "
+                            "the first try comes 2 minutes after {1} down.",
+                            big, down))
         else:
-            state = "Stable area: no invaders. The other settings do nothing."
+            state = T("Stable area: no invaders. The other settings do nothing.")
         self.inv_state.config(text=state, foreground=OK_FG
                               if per or (pekko and peco) else MUTED)
         lines = GD.invader_lines(table, self._current_category())
         users = GD.invader_used_by(table)
         if users:
-            lines.append("Used by: " + ", ".join(users[:6])
-                         + (f" and {len(users) - 6} more" if len(users) > 6
+            lines.append(T("Used by: ") + ", ".join(users[:6])
+                         + (T(" and {0} more", len(users) - 6) if len(users) > 6
                             else ""))
-        self.inv_lbl.config(text="\n".join(lines) or "No list picked.")
+        self.inv_lbl.config(text="\n".join(lines) or T("No list picked."))
         probs = GD.invader_problems(per, per_try, mx, table, pekko,
                                     self._current_map(), self._main_ems())
         self.inv_warn.config(text="\n".join(p[0].upper() + p[1:] + "."
@@ -2377,7 +2422,7 @@ class QuestEditor(ttk.Frame):
         self._update_map()
 
     def _apply_invaders(self, q):
-        table = parse_int(self.inv_var.get(), "Invader list")
+        table = parse_int(self.inv_var.get(), T("Invader list"))
         check_range("nora_set_table", table)
         if table != q.get("nora_set_table"):
             q.set("nora_set_table", table)
@@ -2394,13 +2439,13 @@ class QuestEditor(ttk.Frame):
                 q.set(f, v)
 
     def _apply_objective(self, q):
-        q.set("clr_pattern", parse_int(self.clr_var.get(), "Combine"))
+        q.set("clr_pattern", parse_int(self.clr_var.get(), T("Combine")))
         for k, o in self.obj.items():
-            p = parse_int(o["type"].get(), f"Target {k} type")
+            p = parse_int(o["type"].get(), T("Target {0} type", k))
             check_range(f"{k}_param", p)
-            i = parse_int(o["id"].get(), f"Target {k} id")
+            i = parse_int(o["id"].get(), T("Target {0} id", k))
             check_range(f"{k}_id", i)
-            n = parse_int(o["num"].get(), f"Target {k} count")
+            n = parse_int(o["num"].get(), T("Target {0} count", k))
             check_range(f"{k}_num", n)
             q.set(f"{k}_param", p)
             q.set(f"{k}_id", i)
@@ -2421,6 +2466,7 @@ class QuestEditor(ttk.Frame):
         self._apply_objective(q)
         self._apply_join(q)
         self._apply_invaders(q)
+        self.small.apply(q)
         for slot, row in enumerate(self.mon):
             sel = row["var"].get().strip()
             if sel == EMPTY or not sel:
@@ -2433,11 +2479,10 @@ class QuestEditor(ttk.Frame):
                 em = GD.resolve_mon_id(sel)
             fields = {"Type": em}
             for f, label in MON_UI:
-                v = parse_int(row[f].get() or "0", f"Monster {slot + 1} {label}")
+                v = parse_int(row[f].get() or "0", T("Monster {0} {1}", slot + 1, label))
                 hi = NANDO_MAX if f in NANDO_FIELDS else 255
                 if not 0 <= v <= hi:
-                    raise ValueError(f"Monster {slot + 1} {label} = {v} is "
-                                     f"outside 0–{hi}")
+                    raise ValueError(T("Monster {0} {1} = {2} is outside 0–{3}", slot + 1, label, v, hi))
                 fields[f] = v
             if fields != q.monsters[slot]:
                 q.set_monster(slot, **fields)
@@ -2450,9 +2495,9 @@ class QuestEditor(ttk.Frame):
         try:
             cat = int(self.cat_var.get(), 16)
         except ValueError:
-            raise ValueError("Category flags must be a hex number") from None
+            raise ValueError(T("Category flags must be a hex number")) from None
         if not 0 <= cat < 1 << 64:
-            raise ValueError("Category flags out of range")
+            raise ValueError(T("Category flags out of range"))
         if cat != q.get("category"):
             q.set("category", cat)
         out = q.to_bytes()
@@ -2482,6 +2527,9 @@ class QuestEditor(ttk.Frame):
                 q.get("supp_time_flag"), q.get("hagi_no"),
                 q.get("supp_enemy_type"), q.get("supp_enemy_num"),
                 q.get("time_min"))[1]
+            + ([T("the small monsters are placed for another map (Small monsters "
+                "tab: Remove all, then add new ones)")]
+               if SM.off_map(q.placed, q.get("map")) else [])
             + q.reward_problems()
             + GD.text_problems(q) + GD.arena_problems(q)
             + GD.pack_problem(q.get("quest_no"), self.pack_name)
@@ -2501,16 +2549,16 @@ class QuestEditor(ttk.Frame):
         try:
             data = self.build()
         except (ValueError, QuestFormatError) as e:
-            messagebox.showerror("Can't save", str(e), parent=self)
+            messagebox.showerror(T("Can't save"), str(e), parent=self)
             return
         warns = self.warnings(data)
-        note = ("\n\n(A monster 1 with no spawn data for the map crashes the "
-                "game when the quest loads.)"
+        note = (T("\n\n(A monster 1 with no spawn data for the map crashes the "
+                "game when the quest loads.)")
                 if self._monster_warnings(Quest(data)) else "")
         if warns and not messagebox.askyesno(
-                "Check before saving",
-                "Possible problems:\n\n" + "\n".join(f"• {w}" for w in warns) +
-                note + "\n\nSave anyway?",
+                T("Check before saving"),
+                T("Possible problems:\n\n") + "\n".join(f"• {w}" for w in warns) +
+                note + T("\n\nSave anyway?"),
                 icon="warning", parent=self):
             return
         if self.on_save(data):
@@ -2518,7 +2566,7 @@ class QuestEditor(ttk.Frame):
             self.base = bytes(data)
             self.loaded_text = {}
             self._fill_text()
-            self.msg.config(text="Saved.", foreground=OK_FG)
+            self.msg.config(text=T("Saved."), foreground=OK_FG)
 
     def _revert(self):
         if self.q:

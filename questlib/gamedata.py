@@ -11,6 +11,9 @@ import struct
 from collections import namedtuple
 from pathlib import Path
 
+from . import lang
+from .lang import T
+
 DATA = Path(__file__).resolve().parent.parent / "data"
 
 
@@ -23,6 +26,28 @@ _mon = _load("monsters.json")["monsters"]
 MONSTERS = {int(k): v["name"] for k, v in _mon.items()}
 BASE_HP = {int(k): v["base_hp"] for k, v in _mon.items() if v["base_hp"]}
 ITEMS = _load("items_en.json")["items"]          # index == item id
+# The picked language's own names for all of these (English: none here)
+MONSTERS.update((int(k), n) for k, n in lang.NAMES.get("monsters", {}).items())
+_own_names = {}          # (table, id) -> the picked language's name of a DUMMY
+
+
+def _localized(table, names, own):
+    """The language's names for an English list. What the list calls DUMMY (not
+    in the US/EU game) and its "(dup of N)" stay marked in every language."""
+    out = []
+    for i, (en, name) in enumerate(zip(names, own)):
+        if en == "DUMMY":
+            if name != en:
+                _own_names[table, i] = name
+            name = en
+        elif "(dup of" in en and "(dup of" not in name:
+            name = f"{name} {en[en.index('(dup of'):]}"
+        out.append(name)
+    return out
+
+
+ITEMS[:] = _localized(0, ITEMS, lang.NAMES.get("items", ITEMS))
+QUEST_NAMES = lang.NAMES.get("quests", {})       # "11101" -> name
 _nando = _load("nando_table.json")
 NANDO_ROWS = _nando["rows"]
 _flags = _load("category_flags.json")
@@ -45,6 +70,9 @@ SUPP_USERS = {int(k): v.get("used_by", []) for k, v in _supp.items()}
 START_AREAS = {int(k): v for k, v in _load("start_areas.json")["maps"].items()}
 # The game numbers areas internally; the map shows other numbers on some
 # maps. Index = internal area, value = the map's number (0 = base camp).
+# {map: {area: [[x, y, z, rx, ry, rz, [em ids]], ...]}}: small.py
+SMALL_SPOTS = {int(k): {int(a): s for a, s in v.items()}
+               for k, v in _load("small_spots.json")["maps"].items()}
 AREA_SHOWN = {int(k): v for k, v in _load("area_labels.json")["maps"].items()}
 _spawn = _load("spawn_tables.json")
 SIZE_SPREAD = _spawn["size_spread"]     # [Sizeparam] -> [[weight, lo, hi]]
@@ -56,11 +84,11 @@ INVADER_LISTS = {int(k): v for k, v in _inv["lists"].items()}
 INVADER_LIST_COUNT = _inv["count"]          # NoraSetTable 0..count-1
 
 MAP_NAMES = {
-    1: "Deserted Island", 2: "Sandy Plains", 3: "Flooded Forest",
-    4: "Tundra", 5: "Volcano", 6: "Great Desert", 7: "Ruins",
-    8: "Land Arena (event/grudge)", 9: "Land Arena", 10: "Event Water Arena",
-    11: "Sacred Land", 12: "Water Arena", 13: "Misty Peaks", 14: "Tower",
-    15: "Tainted Sea",
+    1: T("Deserted Island"), 2: T("Sandy Plains"), 3: T("Flooded Forest"),
+    4: T("Tundra"), 5: T("Volcano"), 6: T("Great Desert"), 7: T("Ruins"),
+    8: T("Land Arena (event/grudge)"), 9: T("Land Arena"), 10: T("Event Water Arena"),
+    11: T("Sacred Land"), 12: T("Water Arena"), 13: T("Misty Peaks"), 14: T("Tower"),
+    15: T("Tainted Sea"),
 }
 
 _MON_KEYS = {re.sub(r"[^a-z0-9]", "", n.lower()): i for i, n in MONSTERS.items()}
@@ -73,23 +101,23 @@ def mon_name(em_id):
 def item_name(item_id):
     if 0 <= item_id < len(ITEMS):
         return ITEMS[item_id]
-    return f"item#{item_id}"
+    return T("item#{0}", item_id)
 
 
 def map_name(m):
-    return MAP_NAMES.get(m, f"map {m}")
+    return MAP_NAMES.get(m, T("map {0}", m))
 
 
 def area_text(quest_map, a):
     """Internal area number a, named the way the in-game map shows it."""
     if a == 0:
-        return "camp"
+        return T("camp")
     shown = AREA_SHOWN.get(quest_map)
     if shown is None:
-        return f"area {a}"
+        return T("area {0}", a)
     if a < len(shown):
-        return f"area {shown[a]}"
-    return f"area ? (game number {a})"
+        return T("area {0}", shown[a])
+    return T("area ? (game number {0})", a)
 
 
 def resolve_mon_id(v):
@@ -102,7 +130,7 @@ def resolve_mon_id(v):
         key = re.sub(r"[^a-z0-9]", "", v.lower())
         if key in _MON_KEYS:
             return _MON_KEYS[key]
-        raise ValueError(f"unknown monster {v!r}") from None
+        raise ValueError(T("unknown monster {0!r}", v)) from None
 
 
 # ------------------------------------------------------------ difficulty
@@ -146,8 +174,8 @@ def monster_stats(em_id, nando_hp, nando_at, nando_etc, category=0):
 # 45 over five hunts.
 NANDO_SPREAD = {1: [(-2, 10), (-1, 25), (0, 25), (1, 20), (2, 20)],
                 2: [(-2, 20), (-1, 35), (0, 45)]}
-SPREAD_TEXT = {0: "fixed", 1: "−2 to +2 rows each hunt",
-               2: "−2 to 0 rows each hunt"}
+SPREAD_TEXT = {0: T("fixed"), 1: T("−2 to +2 rows each hunt"),
+               2: T("−2 to 0 rows each hunt")}
 
 
 def spread_offsets(spread):
@@ -179,10 +207,10 @@ def size_range(size_param):
 def size_choice(size_param):
     r = size_range(size_param)
     if r is None:
-        return f"{size_param}  past the game's table"
+        return T("{0}  past the game's table", size_param)
     if r == (0, 0):
-        return f"{size_param}  exact size"
-    return f"{size_param}  {_pp(r[0])} to {_pp(r[1])}%"
+        return T("{0}  exact size", size_param)
+    return T("{0}  {1} to {2}%", size_param, _pp(r[0]), _pp(r[1]))
 
 
 SIZE_CHOICES = [size_choice(p) for p in range(len(SIZE_SPREAD))]
@@ -191,8 +219,8 @@ SIZE_CHOICES = [size_choice(p) for p in range(len(SIZE_SPREAD))]
 def size_text(size, size_param):
     r = size_range(size_param)
     if r is None:
-        return f"size {size}% (the size spread reads past the game's table)"
-    return f"size {_span(size + r[0], size + r[1])}%"
+        return T("size {0}% (the size spread reads past the game's table)", size)
+    return T("size {0}%", _span(size + r[0], size + r[1]))
 
 
 # Starttype (the "spawn type") picks one of the monster's spawn points for
@@ -212,8 +240,8 @@ def spawn_area_text(quest_map, a):
     but the one monster spawn point there (Ceadeus on the Ruins) is its
     entrance off the map: it swims into area 1 from there."""
     if a == 0:
-        return ("its entrance (swims into area 1)" if quest_map == 7
-                else "its entrance off the map")
+        return (T("its entrance (swims into area 1)") if quest_map == 7
+                else T("its entrance off the map"))
     return area_text(quest_map, a)
 
 
@@ -222,65 +250,76 @@ def spawn_choice(v, points, quest_map=None):
         return str(v)
     if 0 <= v < len(points):
         a = points[v][0]
-        return (f"{v}  starts at {spawn_area_text(quest_map, a)}" if a == 0
-                else f"{v}  starts in {area_text(quest_map, a)}")
-    return f"{v}  no such spawn point"
+        return (T("{0}  starts at {1}", v, spawn_area_text(quest_map, a)) if a == 0
+                else T("{0}  starts in {1}", v, area_text(quest_map, a)))
+    return T("{0}  no such spawn point", v)
 
 
 # Stamina picks a row of the monster's own stamina table (staminaTblIdx: how
 # much stamina it rolls and how long it stays tired, 0x025A6610 / 0x025C2094).
 # The rows live in game data, so these are the game's own uses.
-STAMINA = {0: "village quests", 1: "Port low and high rank", 2: "G rank",
-           3: "arena quests"}
+STAMINA = {0: T("village quests"), 1: T("Port low and high rank"), 2: T("G rank"),
+           3: T("arena quests")}
 
 
 def stamina_choice(v):
-    return f"{v}  {STAMINA.get(v, 'not used by the game')}"
+    return f"{v}  {STAMINA.get(v, T('not used by the game'))}"
 
 
 def _title(tag):
-    return tag.split(" ", 1)[1] if " " in tag else tag
+    """'#01102 Farm Aid' -> the quest's name in the picked language."""
+    no, _, name = tag.partition(" ")
+    return QUEST_NAMES.get(no.lstrip("#").lstrip("0"), name or tag)
+
+
+def quest_tag(tag):
+    """'#01102 Farm Aid' with the name in the picked language."""
+    return f"{tag.split(' ', 1)[0]} {_title(tag)}"
+
+
+_MON_BY_EN = {v["name"]: int(k) for k, v in _mon.items()}
 
 
 # DemoNo / ProgNo / Ren_pattern: labelled by the quests that use each value.
-DEMO_NO = {0: "none"}
+DEMO_NO = {0: T("none")}
 for _v, _uses in _usage["demo_no"].items():
     _u = _uses[0]
-    DEMO_NO[int(_v)] = (f"{_u['monsters'][0]} ({_title(_u['quest'])})"
+    DEMO_NO[int(_v)] = (f"{MONSTERS[_MON_BY_EN[_u['monsters'][0]]]} "
+                        f"({_title(_u['quest'])})"
                         if _u["monsters"] else _title(_u["quest"]))
-PROG_NO = {0: "none"}
+PROG_NO = {0: T("none")}
 for _v, _uses in _usage["prog_no"].items():
-    PROG_NO[int(_v)] = f"story step of {_title(_uses[0])}"
-REN_PATTERN = {0: "none (most quests)"}
+    PROG_NO[int(_v)] = T("story step of {0}", _title(_uses[0]))
+REN_PATTERN = {0: T("none (most quests)")}
 for _v, _uses in _usage["ren_pattern"].items():
     _n = sorted({u["monsters"] for u in _uses})
     _lineup = f"{_n[0]}–{_n[-1]}" if len(_n) > 1 else f"{_n[0]}"
-    _how = f"{len(_uses)} quests, e.g." if len(_uses) > 1 else "as in"
+    _how = T("{0} quests, e.g.", len(_uses)) if len(_uses) > 1 else T("as in")
     _first = min(u["quest"] for u in _uses)
-    REN_PATTERN[int(_v)] = f"{_lineup} monsters ({_how} {_title(_first)})"
+    REN_PATTERN[int(_v)] = T("{0} monsters ({1} {2})", _lineup, _how, _title(_first))
 
 
 def stats_text(em_id, nando_hp, nando_at, nando_etc, category=0, spread=0,
                size=None, size_param=0):
     """What the game will apply; ranges when Nando2 spreads the rows."""
     if monster_stats(em_id, nando_hp, nando_at, nando_etc, category) is None:
-        return "Nando values must be 0-127 (the table has 128 rows)"
+        return T("Nando values must be 0-127 (the table has 128 rows)")
     offs = spread_offsets(spread)
     stats = [monster_stats(em_id, max(0, nando_hp + o), max(0, nando_at + o),
                            max(0, nando_etc + o), category) for o in offs]
     if any(s is None for s in stats):
-        return ("with this row spread the rows can go past 127, the end of "
-                "the game's table")
-    hp = "HP x" + _span(min(s.hp_mult for s in stats),
+        return (T("with this row spread the rows can go past 127, the end of "
+                "the game's table"))
+    hp = T("HP x") + _span(min(s.hp_mult for s in stats),
                         max(s.hp_mult for s in stats))
     if stats[0].hp_cut:
         hp += " x0.55"
     if stats[0].est_hp is not None:
         hp += " = " + _span(min(s.est_hp for s in stats),
-                            max(s.est_hp for s in stats), "{:,}") + " HP"
-    out = (f"{hp}  ·  attack x"
+                            max(s.est_hp for s in stats), "{:,}") + T(" HP")
+    out = (T("{0}  ·  attack x", hp)
            + _span(min(s.atk_mult for s in stats), max(s.atk_mult for s in stats))
-           + "  ·  damage taken x"
+           + T("  ·  damage taken x")
            + _span(min(s.dmg_mult for s in stats), max(s.dmg_mult for s in stats)))
     varies = len(offs) > 1
     if size is not None:
@@ -288,7 +327,7 @@ def stats_text(em_id, nando_hp, nando_at, nando_etc, category=0, spread=0,
         r = size_range(size_param)
         varies = varies or (r is not None and r != (0, 0))
     if varies:
-        out += "  (varies each hunt)"
+        out += T("  (varies each hunt)")
     return out
 
 
@@ -297,24 +336,27 @@ def monster_problems(slot, m, quest_map):
     em = m["Type"]
     if not em:
         return []
-    who = f"monster {slot + 1}: {mon_name(em)}"
+    who = T("monster {0}: {1}", slot + 1, mon_name(em))
     out = []
     if m["Num"] == 0:
-        out.append(f"{who} has count 0, so it won't appear")
+        out.append(T("{0} has count 0, so it won't appear", who))
     elif m["Size"] == 0:
-        out.append(f"{who} has size 0%")
+        out.append(T("{0} has size 0%", who))
     pts = spawn_points(em, quest_map)
     if pts is not None and m["Starttype"] >= len(pts):
-        out.append(f"{who} has no spawn type {m['Starttype']} on "
-                   f"{map_name(quest_map)} (the game lists 0–{len(pts) - 1}), "
-                   f"so it may start in the wrong place or crash the game")
+        out.append(T("{0} has no spawn type {1} on {2} (the game lists "
+                     "0–{3}), so it may start in the wrong place or crash "
+                     "the game",
+                     who, m['Starttype'], map_name(quest_map), len(pts) - 1))
     if size_range(m["Sizeparam"]) is None:
-        out.append(f"{who}: size spread {m['Sizeparam']} reads past the "
-                   f"game's table (0–{len(SIZE_SPREAD) - 1})")
+        out.append(T("{0}: size spread {1} reads past the game's table "
+                     "(0–{2})",
+                     who, m['Sizeparam'], len(SIZE_SPREAD) - 1))
     if m["Stamina"] not in STAMINA:
-        out.append(f"{who}: stamina {m['Stamina']} isn't used by any of the "
-                   f"game's quests (they use 0–3), so the monster's table "
-                   f"may not have that row")
+        out.append(T("{0}: stamina {1} isn't used by any of the game's "
+                     "quests (they use 0–3), so the monster's table may not "
+                     "have that row",
+                     who, m['Stamina']))
     return out
 
 
@@ -323,10 +365,10 @@ def monster_problems(slot, m, quest_map):
 def flag_label(bit):
     b = FLAG_BITS[bit]
     if b["name"]:
-        return b["name"]
+        return T(b["name"])
     if b["count"]:
-        return f"unknown, set on {b['count']} base quests"
-    return "unknown, unused by base quests"
+        return T("unknown, set on {0} base quests", b['count'])
+    return T("unknown, unused by base quests")
 
 
 def category_summary(cat):
@@ -335,9 +377,9 @@ def category_summary(cat):
     for b in range(64):
         if cat >> b & 1:
             name = FLAG_BITS[b]["name"] if b < 32 else None
-            (known if name else other).append(name or f"0x{1 << b:X}")
-    parts = known + ([f"unlabeled {' '.join(other)}"] if other else [])
-    return "; ".join(parts) if parts else "no flags"
+            (known if name else other).append(T(name) if name else f"0x{1 << b:X}")
+    parts = known + ([T("unlabeled {0}", ' '.join(other))] if other else [])
+    return "; ".join(parts) if parts else T("no flags")
 
 
 # ------------------------------------------------------- stage legality
@@ -358,10 +400,9 @@ def legality_warnings(monsters, quest_map):
     out = []
     for slot, em_id in monsters:
         if em_id and stage_legal(em_id, quest_map) is False:
-            sev = ("WILL CRASH at quest load" if slot == 0
-                   else "may crash or misbehave")
-            out.append(f"monster {slot + 1}: {mon_name(em_id)} has no spawn "
-                       f"data for {map_name(quest_map)} — {sev}")
+            sev = (T("WILL CRASH at quest load") if slot == 0
+                   else T("may crash or misbehave"))
+            out.append(T("monster {0}: {1} has no spawn data for {2} — {3}", slot + 1, mon_name(em_id), map_name(quest_map), sev))
     return out
 
 
@@ -409,11 +450,11 @@ def supp_set_items(supp_set_no):
 def supp_set_summary(supp_set_no):
     """Start-of-quest supply crate (quest/support/suppNNN.supp)."""
     if supp_set_no == 0:
-        return "(no supply crate)"
+        return T("(no supply crate)")
     order = supp_set_items(supp_set_no)
     if order is None:
-        return f"(no supp{supp_set_no:03d}.supp in the game)"
-    return ", ".join(f"{item_name(i)} x{q}" for i, q in order) or "(empty)"
+        return T("(no supp{0:03d}.supp in the game)", supp_set_no)
+    return ", ".join(f"{item_name(i)} x{q}" for i, q in order) or T("(empty)")
 
 
 # Items in over 80% of crates (First-aid Med, Ration, Map, Torch, ...): the
@@ -437,24 +478,23 @@ def supp_set_label(n, shown=4):
     """One line for the crate picker: the quests that use the crate, then
     the items that set it apart from the usual basics."""
     if n == 0:
-        return "no supply crate"
+        return T("no supply crate")
     items = SUPP_SETS.get(n)
     if items is None:
-        return "no such crate in the game"
+        return T("no such crate in the game")
     if not items:
-        return "empty crate"
-    users = [u.split(" ", 1)[1] if u.startswith("#") else u
-             for u in SUPP_USERS.get(n, [])]
+        return T("empty crate")
+    users = [_title(u) for u in SUPP_USERS.get(n, [])]
     who = (users[0] + (f" +{len(users) - 1}" if len(users) > 1 else "")
-           if users else "no base quest")
+           if users else T("no base quest"))
     extra, seen = [], set()
     for i, q in items:
         if i not in _crate_basics() and i not in seen:
             seen.add(i)
             extra.append(item_name(i) + (f" x{q}" if q > 1 else ""))
-    what = ", ".join(extra[:shown]) + (f" +{len(extra) - shown} more"
+    what = ", ".join(extra[:shown]) + (T(" +{0} more", len(extra) - shown)
                                        if len(extra) > shown else "")
-    return f"{who} · {what or 'basics only'}"
+    return f"{who} · {what or T('basics only')}"
 
 
 # How the crate reaches the hunters (game code, US v1.3; EU identical;
@@ -511,18 +551,18 @@ def _pct(x):
     return f"{int(x + 0.5)}%" if x >= 1 or x == 0 else "<1%"
 
 
-SUPP_TIME = {0: "Full crate at the start",
-             1: "By rank; the rest later, on a random timer",
-             2: "First 8 slots; the rest after 2 minutes",
-             3: "By rank; the rest only from the hunt delivery"}
-HAGI = {0: "Low rank: no timed delivery", 1: "High rank", 2: "G rank",
-        3: "Arena: full crate, no deliveries", 4: "Multi-monster hunts"}
+SUPP_TIME = {0: T("Full crate at the start"),
+             1: T("By rank; the rest later, on a random timer"),
+             2: T("First 8 slots; the rest after 2 minutes"),
+             3: T("By rank; the rest only from the hunt delivery")}
+HAGI = {0: T("Low rank: no timed delivery"), 1: T("High rank"), 2: T("G rank"),
+        3: T("Arena: full crate, no deliveries"), 4: T("Multi-monster hunts")}
 _RANK_BY_NO = [(1000, 1600, 0), (1600, 2000, 1), (2000, 2600, 0),
                (2600, 11000, 1), (11000, 11300, 0), (11300, 11600, 1),
                (11600, 12000, 2), (12000, 12300, 0), (12300, 12600, 1),
                (12600, 12900, 2), (20100, 20200, 0), (20200, 20300, 1),
                (20300, 39000, 2)]
-RANK_NAMES = ("low rank", "high rank", "G rank", "arena")
+RANK_NAMES = (T("low rank"), T("high rank"), T("G rank"), T("arena"))
 
 
 def supply_rank(quest_no):
@@ -544,10 +584,10 @@ def supply_plan(quest_no, set_no, flag, hagi, enemy_type, enemy_num,
     """(lines, problems): what the box holds at the start and what comes
     later, as the game code reads these fields."""
     if set_no == 0:
-        return ["No supply crate."], []
+        return [T("No supply crate.")], []
     items = SUPP_SETS.get(set_no)
     if items is None:
-        return [], [f"there is no supp{set_no:03d}.supp in the game"]
+        return [], [T("there is no supp{0:03d}.supp in the game", set_no)]
     slots = SUPP_SLOTS.get(set_no, list(range(len(items))))
     r = 3 if hagi == 3 else supply_rank(quest_no)
     if flag == 2:
@@ -560,76 +600,78 @@ def supply_plan(quest_no, set_no, flag, hagi, enemy_type, enemy_num,
         start = 40 if flag == 0 else 0
     first = [it for it, sl in zip(items, slots) if sl < start]
     held_back = len(first) < len(items)
-    lines = [f"Quest {quest_no} counts as {RANK_NAMES[r]}"
-             + (" (HagiNo 3)." if r == 3 else " (from its number).")]
+    lines = [T("Quest {0} counts as {1}", quest_no, RANK_NAMES[r])
+             + (T(" (HagiNo 3).") if r == 3 else T(" (from its number)."))]
     if not held_back:
-        lines.append("At the start: the whole crate.")
+        lines.append(T("At the start: the whole crate."))
     elif first:
-        lines.append(f"At the start: {_items_text(first)} only (crate slots "
-                     f"1–8).")
+        lines.append(T("At the start: {0} only (crate slots 1–8).", _items_text(first)))
     else:
-        lines.append("At the start: nothing.")
+        lines.append(T("At the start: nothing."))
     later, problems = [], []
     if r != 3:
         if flag == 1 and hagi & 0xFF:
             sched = supply_schedule(time_min)
             if sched is None:
-                problems.append(f"with a {time_min}-minute time limit the "
-                                f"delivery timer reads past the end of the "
-                                f"game's schedule table")
+                problems.append(T("with a {0}-minute time limit the "
+                                  "delivery timer reads past the end of the "
+                                  "game's schedule table",
+                                  time_min))
             elif not sched[0]:
                 if held_back:
-                    problems.append(f"with a {time_min}-minute time limit the "
-                                    f"game has no delivery schedule, so the "
-                                    f"timed delivery never comes")
+                    problems.append(T("with a {0}-minute time limit the game "
+                                      "has no delivery schedule, so the timed "
+                                      "delivery never comes",
+                                      time_min))
             else:
                 rolls, never = sched
                 mins = ", ".join(str(m) for m, _ in rolls[:-1])
-                mins = (f"{mins} or {rolls[-1][0]}" if mins
+                mins = (T("{0} or {1}", mins, rolls[-1][0]) if mins
                         else str(rolls[-1][0]))
                 odds = " / ".join(_pct(c) for _, c in rolls)
-                txt = (f"on a random timer, {mins} minutes in (chance at "
-                       f"each: {odds})")
+                txt = (T("on a random timer, {0} minutes in (chance at "
+                         "each: {1})",
+                         mins, odds))
                 if never > 0:
-                    txt += f"; in {_pct(never)} of runs it never comes"
+                    txt += T("; in {0} of runs it never comes", _pct(never))
                     if held_back:
                         problems.append(
-                            f"with a {time_min}-minute time limit the timed "
-                            f"delivery never comes in {_pct(never)} of runs "
-                            f"(only 50-minute quests are certain to get it)")
+                            T("with a {0}-minute time limit the timed "
+                              "delivery never comes in {1} of runs (only "
+                              "50-minute quests are certain to get it)",
+                              time_min, _pct(never)))
                 later.append(txt)
         if flag == 2:
-            later.append("after 2 minutes")
+            later.append(T("after 2 minutes"))
     if enemy_num and enemy_type:
-        later.append(f"after {enemy_num} {mon_name(enemy_type)} "
-                     f"{'is' if enemy_num == 1 else 'are'} hunted")
+        later.append(T("after {0} {1} {2} hunted", enemy_num, mon_name(enemy_type), 'is' if enemy_num == 1 else 'are'))
     if later:
-        lines.append(("The rest arrives " if held_back else "Deliveries: ")
-                     + "; also ".join(later) + ".")
+        lines.append((T("The rest arrives ") if held_back else T("Deliveries: "))
+                     + T("; also ").join(later) + ".")
     if held_back and not later:
-        problems.append("the rest of the supply crate is never delivered")
+        problems.append(T("the rest of the supply crate is never delivered"))
     if enemy_num and not enemy_type:
-        problems.append("the hunt delivery has a count but no monster")
+        problems.append(T("the hunt delivery has a count but no monster"))
     return lines, problems
 
 
-START_PARAM = {0: "Base camp", 1: "Random area (main hunting maps)",
-               2: "Fixed area (Ruins, Sacred Land, Tainted Sea)"}
-_START_KIND = {1: "random start", 2: "fixed start area"}
-ENEMY_LV = {0: "Low rank (village)", 1: "Low rank (hub)",
-            2: "High rank (village)", 3: "High rank (hub)", 4: "G rank"}
+START_PARAM = {0: T("Base camp"), 1: T("Random area (main hunting maps)"),
+               2: T("Fixed area (Ruins, Sacred Land, Tainted Sea)")}
+_START_KIND = {1: T("random start"), 2: T("fixed start area")}
+ENEMY_LV = {0: T("Low rank (village)"), 1: T("Low rank (hub)"),
+            2: T("High rank (village)"), 3: T("High rank (hub)"), 4: T("G rank")}
 
 
 def start_text(quest_map, start_param):
     """'camp 20%, area 1 15%, …' for this map and StartParam."""
     per = START_AREAS.get(quest_map)
     if not per or not 0 <= start_param < len(per):
-        return "base camp (the game has no list for this value)"
+        return T("base camp (the game has no list for this value)")
     pairs = per[start_param]
     if len(pairs) == 1:
         a = pairs[0][0]
-        return ("always base camp" if a == 0
-                else f"always {area_text(quest_map, a)}")
+        return (T("always base camp") if a == 0
+                else T("always {0}", area_text(quest_map, a)))
     return ", ".join(f"{area_text(quest_map, a)} {w}%" for a, w in pairs)
 
 
@@ -646,12 +688,12 @@ def start_warning(quest_map, start_param):
         return None
     where = [map_name(m) for m in _start_maps(start_param)]
     if not where:
-        return "No map uses this value, so it's the same as 0."
-    kind = _START_KIND.get(start_param, "start list for this value")
-    text = (f"{map_name(quest_map)} has no {kind}, so this is the same as 0"
-            if quest_map in START_AREAS else "this is the same as 0")
-    text += (". It only changes the start on "
-             + (", ".join(where[:-1]) + " and " + where[-1]
+        return T("No map uses this value, so it's the same as 0.")
+    kind = _START_KIND.get(start_param, T("start list for this value"))
+    text = (T("{0} has no {1}, so this is the same as 0", map_name(quest_map), kind)
+            if quest_map in START_AREAS else T("this is the same as 0"))
+    text += (T(". It only changes the start on ")
+             + (", ".join(where[:-1]) + T(" and ") + where[-1]
                 if len(where) > 1 else where[0]))
     return text + "."
 
@@ -667,16 +709,16 @@ NO_REQ = Req(None, 4, False)
 COND_COUNT = 24
 
 REQ_TEXT = (
-    ["None."]
-    + [f"Must be HR {n} or higher to initiate/join." for n in range(1, 9)]
-    + [f"Must be HR {hr} or higher to join. Max participants: {p}"
+    [T("None.")]
+    + [T("Must be HR {0} or higher to initiate/join.", n) for n in range(1, 9)]
+    + [T("Must be HR {0} or higher to join. Max participants: {1}", hr, p)
        for p in (1, 2, 4) for hr in (3, 6, 8)]
-    + ["Must remove all armor and talismans to initiate/join.",
-       "Must be HR 3 or higher to join. No armor or talismans.",
-       "Must be HR 6 or higher to join. No armor or talismans."]
-    + ["Must bring Cha-Cha & Kayamba."] * 2
-    + ["Must bring Cha-Cha, Kayamba & Unfortunate Mask (on Kayamba)."] * 2
-    + [f"No HR restrictions. Max participants: {p}" for p in (1, 2, 4)])
+    + [T("Must remove all armor and talismans to initiate/join."),
+       T("Must be HR 3 or higher to join. No armor or talismans."),
+       T("Must be HR 6 or higher to join. No armor or talismans.")]
+    + [T("Must bring Cha-Cha & Kayamba.")] * 2
+    + [T("Must bring Cha-Cha, Kayamba & Unfortunate Mask (on Kayamba).")] * 2
+    + [T("No HR restrictions. Max participants: {0}", p) for p in (1, 2, 4)])
 
 # What each line claims, to compare against the rules. The Cha-Cha lines
 # claim nothing these rules can check (the game enforces those elsewhere).
@@ -693,21 +735,21 @@ _NO_AUTO_TEXT = {1, 21, 22, 23, 24}   # never picked automatically
 def req_text(flag):
     if 0 <= flag < len(REQ_TEXT):
         return REQ_TEXT[flag]
-    return "(nothing shown)"
+    return T("(nothing shown)")
 
 
 def cond_name(v):
     if v == 0:
-        return "No rule"
+        return T("No rule")
     if 1 <= v <= 11:
-        return "Online players can't join"
+        return T("Online players can't join")
     if v == 12:
-        return "No armor or talismans"
+        return T("No armor or talismans")
     if 13 <= v <= 15:
-        return f"Max {v - 12} player" + ("s" if v > 13 else "")
+        return T("Max {0} players", v - 12) if v > 13 else T("Max 1 player")
     if 16 <= v < COND_COUNT:
-        return f"HR {v - 14} or higher"
-    return "past the end of the game's table"
+        return T("HR {0} or higher", v - 14)
+    return T("past the end of the game's table")
 
 
 def rules_of(conds):
@@ -720,13 +762,13 @@ def rules_of(conds):
 def describe_req(req):
     parts = []
     if req.hr:
-        parts.append(f"HR {req.hr}+")
+        parts.append(T("HR {0}+", req.hr))
     if req.players < 4:
-        parts.append(f"max {req.players} player" +
-                     ("s" if req.players > 1 else ""))
+        parts.append(T("max {0} players", req.players) if req.players > 1
+                     else T("max 1 player"))
     if req.naked:
-        parts.append("no armor or talismans")
-    return ", ".join(parts) or "no limits"
+        parts.append(T("no armor or talismans"))
+    return ", ".join(parts) or T("no limits")
 
 
 def text_for_rules(conds, current):
@@ -744,19 +786,21 @@ def requirement_problems(flag, cond1, cond2):
     out = []
     for i, c in enumerate((cond1, cond2), 1):
         if c >= COND_COUNT:
-            out.append(f"rule {i} = {c} is past the end of the game's table "
-                       f"(0–{COND_COUNT - 1}), so the game reads unrelated data")
+            out.append(T("rule {0} = {1} is past the end of the game's "
+                         "table (0–{2}), so the game reads unrelated data",
+                         i, c, COND_COUNT - 1))
         elif 1 <= c <= 11:
-            out.append(f"rule {i} = {c}: nobody will be able to join this "
-                       f"quest online")
+            out.append(T("rule {0} = {1}: nobody will be able to join this "
+                         "quest online",
+                         i, c))
     want = rules_of((cond1, cond2))
     if not 0 <= flag < len(REQ_CLAIMS):
         if want != NO_REQ:
-            out.append(f"the board shows no requirement text, but the rules "
-                       f"are: {describe_req(want)}")
+            out.append(T("the board shows no requirement text, but the "
+                         "rules are: {0}",
+                         describe_req(want)))
     elif REQ_CLAIMS[flag] != want:
-        out.append(f"the board says “{REQ_TEXT[flag]}” but the rules "
-                   f"are: {describe_req(want)}")
+        out.append(T("the board says “{0}” but the rules are: {1}", REQ_TEXT[flag], describe_req(want)))
     return out
 
 
@@ -790,15 +834,15 @@ def invader_list(n):
 
 
 def invader_used_by(n):
-    return INVADER_LISTS.get(n, {}).get("used_by", [])
+    return [quest_tag(u) for u in INVADER_LISTS.get(n, {}).get("used_by", [])]
 
 
 def invader_list_label(n):
     """'Arzuros 70%, Pink Rathian 30%' for the list picker."""
     if n == 0:
-        return "none"
+        return T("none")
     if not 0 <= n < INVADER_LIST_COUNT:
-        return "past the end of the game's table"
+        return T("past the end of the game's table")
     return (", ".join(f"{mon_name(c['em'])} {c['weight']}%"
                       for c in invader_list(n)) or "empty")
 
@@ -807,9 +851,7 @@ def invader_lines(n, category=0):
     """Two lines per candidate: chance, star gate and size, then strength."""
     out = []
     for c in invader_list(n):
-        out.append(f"{mon_name(c['em'])}: {c['weight']}% of picks · needs "
-                   f"★{c['min_star']} unlocked · "
-                   f"{size_text(c['Size'], c.get('Sizeparam', 0))}")
+        out.append(T("{0}: {1}% of picks · needs ★{2} unlocked · {3}", mon_name(c['em']), c['weight'], c['min_star'], size_text(c['Size'], c.get('Sizeparam', 0))))
         out.append("      " + stats_text(c["em"], c["Nando_hp"], c["Nando_at"],
                                          c["Nando_etc"], category,
                                          c.get("Nando2", 0)))
@@ -825,35 +867,37 @@ def invader_problems(per, per_type, set_max, table, pekko, quest_map,
     out = []
     cands = invader_list(table)
     if not 0 <= table < INVADER_LIST_COUNT:
-        out.append(f"invader list {table} is past the end of the game's "
-                   f"table (0–{INVADER_LIST_COUNT - 1}), so the game reads "
-                   f"unrelated data")
+        out.append(T("invader list {0} is past the end of the game's table "
+                     "(0–{1}), so the game reads unrelated data",
+                     table, INVADER_LIST_COUNT - 1))
     elif not cands:
-        out.append(f"invader list {table} is empty, so no invader can appear")
+        out.append(T("invader list {0} is empty, so no invader can appear", table))
     if set_max == 0:
-        out.append("max invaders is 0, so no invader can appear")
+        out.append(T("max invaders is 0, so no invader can appear"))
     if per and not pekko and per_type == 0:
-        out.append("the chance per attempt is 0%, so no invader can appear")
+        out.append(T("the chance per attempt is 0%, so no invader can appear"))
     if pekko and not QURUPECOS & set(main_ems):
-        out.append("the 2-minute timer is skipped (NoraPekko) and the quest "
-                   "has no Qurupeco to call invaders, so none can appear")
+        out.append(T("the 2-minute timer is skipped (NoraPekko) and the quest "
+                   "has no Qurupeco to call invaders, so none can appear"))
     if pekko and not per:
-        out.append("NoraPekko is on with a start chance of 0; the game's own "
-                   "Qurupeco quests all use 100 (0 is untested)")
+        out.append(T("NoraPekko is on with a start chance of 0; the game's own "
+                   "Qurupeco quests all use 100 (0 is untested)"))
     total = len(main_ems) + min(set_max, INVADER_HARD_MAX)
     if cands and total > 5:
-        out.append(f"{len(main_ems)} quest monsters + up to "
-                   f"{min(set_max, INVADER_HARD_MAX)} invaders is more than "
-                   f"the 5 monster slots; the game's own quests never go past "
-                   f"5 (may crash)")
+        out.append(T("{0} quest monsters + up to {1} invaders is more than "
+                     "the 5 monster slots; the game's own quests never go "
+                     "past 5 (may crash)",
+                     len(main_ems), min(set_max, INVADER_HARD_MAX)))
     for c in cands:
         name = mon_name(c["em"])
         if stage_legal(c["em"], quest_map) is False:
-            out.append(f"invader {name} has no spawn data for "
-                       f"{map_name(quest_map)} — may crash when it arrives")
+            out.append(T("invader {0} has no spawn data for {1} — may crash "
+                         "when it arrives",
+                         name, map_name(quest_map)))
         if c["em"] in main_ems:
-            out.append(f"invader {name} is already one of the quest's "
-                       f"monsters, so the game drops it when it's picked")
+            out.append(T("invader {0} is already one of the quest's "
+                         "monsters, so the game drops it when it's picked",
+                         name))
     return out
 
 
@@ -867,31 +911,65 @@ def invader_problems(per, per_type, set_max, table, pekko, quest_map,
 NAME_MAX = 40
 DESC_LINES = 7
 DESC_LINE_MAX = 39
-TEXT_LANGS = ("en", "fr", "de", "it", "es")
+# The Japanese game's own text, in half-width characters (a kana or kanji is
+# 2): the widest any of its base quests has. Seen in-game: a 31-wide line just
+# fits, an 8th line falls out of the box. quest_format.JP_TEXT_MAX has the hard
+# limits.
+JP_NAME_MAX = 28
+JP_DESC_LINE_MAX = 31
+
+
+def text_width(s):
+    """Half-width characters: ASCII and half-width kana 1, the rest 2."""
+    return sum(1 if ord(c) < 0x80 or 0xFF61 <= ord(c) <= 0xFF9F else 2
+               for c in s)
+
+
+def _jp_text_problems(q):
+    out = []
+    w = text_width(q.get_string("name"))
+    if w > JP_NAME_MAX:
+        out.append(T("name is {0} half-width characters; the Japanese "
+                     "game's own names have {1} at most, so it may be cut "
+                     "off",
+                     w, JP_NAME_MAX))
+    lines = q.line_breaks(q.get_string("description")).split("\n")
+    if len(lines) > DESC_LINES:
+        out.append(T("description has {0} lines; the box is made for {1}", len(lines), DESC_LINES))
+    long_ = [n for n, ln in enumerate(lines, 1)
+             if text_width(ln) > JP_DESC_LINE_MAX]
+    if long_:
+        out.append(T("description line {0} {1} wider than any in the "
+                     "Japanese game ({2} half-width characters), so it may "
+                     "run past the box",
+                     ', '.join(map(str, long_)), 'is' if len(long_) == 1 else 'are', JP_DESC_LINE_MAX))
+    return out
 
 
 def text_problems(q):
     """Quest text the game will show badly. Language slots with the same
     problem are reported once."""
+    if q.japanese:
+        return _jp_text_problems(q)
     found = {}                      # message -> [languages]
-    for i, lg in enumerate(TEXT_LANGS):
+    for i, lg in enumerate(q.langs):
         name = q.get_string("name", lang=i)
         if len(name) > NAME_MAX:
-            found.setdefault(f"name{{}} is {len(name)} characters; the quest "
-                             f"info fits about {NAME_MAX}", []).append(lg)
+            found.setdefault(T("name{{}} is {0} characters; the quest info "
+                               "fits about {1}",
+                               len(name), NAME_MAX), []).append(lg)
         lines = q.get_string("description", lang=i).split("\r\n")
         if len(lines) > DESC_LINES:
-            found.setdefault(f"description{{}} has {len(lines)} lines; the "
-                             f"box shows {DESC_LINES} and the rest spills off "
-                             f"the panel", []).append(lg)
+            found.setdefault(T("description{{}} has {0} lines; the box "
+                               "shows {1} and the rest spills off the panel",
+                               len(lines), DESC_LINES), []).append(lg)
         long_ = [n for n, ln in enumerate(lines, 1) if len(ln) > DESC_LINE_MAX]
         if long_:
             found.setdefault(
-                f"description{{}} line {', '.join(map(str, long_))} "
-                f"{'is' if len(long_) == 1 else 'are'} over {DESC_LINE_MAX} "
-                f"characters; the game doesn't wrap, so long lines can run "
-                f"past the box", []).append(lg)
-    return [msg.format("" if len(lgs) == len(TEXT_LANGS)
+                T("description{{}} line {0} {1} over {2} characters; the "
+                  "game doesn't wrap, so long lines can run past the box",
+                  ', '.join(map(str, long_)), 'is' if len(long_) == 1 else 'are', DESC_LINE_MAX), []).append(lg)
+    return [msg.format("" if len(lgs) == len(q.langs)
                        else f" [{', '.join(lgs)}]")
             for msg, lgs in found.items()]
 
@@ -903,9 +981,14 @@ _eq = _load("equipment_en.json")
 EQUIP_TYPES = {int(k): v for k, v in _eq["types"].items()}
 EQUIP_NAMES = {int(k): v for k, v in _eq["names"].items()}
 CHARM_SKILLS = _eq["charm_skills"]
+EQUIP_TYPES.update((int(k), n) for k, n in lang.NAMES.get("types", {}).items())
+EQUIP_TYPES[6] = T("Talisman")
+EQUIP_NAMES.update((int(k), _localized(int(k), EQUIP_NAMES[int(k)], n))
+                   for k, n in lang.NAMES.get("equip", {}).items())
+CHARM_SKILLS = lang.NAMES.get("skills", CHARM_SKILLS)
 WEAPON_TYPES = sorted(t for t in EQUIP_TYPES if t >= 7)
 BOWGUN_TYPES = (11, 13)          # these load shots from the ammo pouch
-ARENA_KINDS = ((60000, 61000, "Grudge Match"), (61000, 62000, "Challenge"))
+ARENA_KINDS = ((60000, 61000, T("Grudge Match")), (61000, 62000, T("Challenge")))
 # The Arena Clerk's lists are fixed tables of quest numbers in the game code
 # (0x10026FF4): Grudge Match 60000-60011, Challenge Quest 61000-61009. The
 # Challenge list reads its quests from the quest4 event pack when it opens.
@@ -920,27 +1003,82 @@ ARENA_B_RANK = 1800              # the game adds a fixed B rank of 30:00
 # (DlcPack.copied_from) is skipped whole.
 SAVE_PACKS = ("quest1", "quest2", "quest3", "quest4")
 EVENT_PACKS = ("quest1", "quest2", "quest3")
-PACK_ROLES = {"quest1": "event quests", "quest2": "event quests",
-              "quest3": "event quests", "quest4": "Arena Challenge quests"}
+PACK_ROLES = {"quest1": T("event quests"), "quest2": T("event quests"),
+              "quest3": T("event quests"), "quest4": T("Arena Challenge quests")}
 # Number blocks the community event quests use (Capcom's own are 20102-20104,
 # 20201-20210 and 20302-20324).
-COMMUNITY_BLOCKS = ((20150, 20199, "low rank"), (20250, 20299, "high rank"),
-                    (20350, 20399, "G rank"))
+COMMUNITY_BLOCKS = ((20150, 20199, T("low rank")), (20250, 20299, T("high rank")),
+                    (20350, 20399, T("G rank")))
+
+
+# Items and gear only the Japanese game has are called DUMMY in the US/EU one,
+# under the same numbers.
+_jp_names = _load("jp_names.json")
+
+
+def use_region(region):
+    """Name the crossover tickets and gear when editing the Japanese game's
+    quests; for the others they stay DUMMY, as in the game."""
+    jp = region == "jp"
+    for t, table, names in ((0, ITEMS, _jp_names["items"]),
+                            *((int(t), EQUIP_NAMES[int(t)], n)
+                              for t, n in _jp_names["gear"].items())):
+        for i, name in names.items():
+            table[int(i)] = (_own_names.get((t, int(i)), name) if jp
+                             else "DUMMY")
+
+
+# English for the texts of the Japanese game's quests: that game carries the
+# US/EU quest files too (it never reads them), with the same quests under the
+# same numbers. Project.english_texts reads them; nine event quests are DUMMY
+# there and have our translation in jp_names.json. "English" stands for the
+# picked language here, unless that is Japanese: then there is nothing to add.
+_english = {}            # (quest number or None, field, Japanese text) -> English
+
+
+def use_english(texts):
+    """texts: [(quest number, {field: Japanese}, {field: English})]."""
+    _english.clear()
+    for no, ja, en in texts:
+        en = _jp_names["quests"].get(str(no), en)
+        for f, t in ja.items():
+            e = en.get(f, "").strip()
+            if t.strip() and e and e != "DUMMY":
+                _english[no, f, t] = e
+                _english.setdefault((None, f, t), e)      # copies of the quest
+
+
+def english(q, field):
+    """English for one of a Japanese quest's texts, or None: the quest is a
+    US/EU one, or the text isn't the game's own."""
+    if not q.japanese:
+        return None
+    t = q.get_string(field)
+    return (_english.get((q.get("quest_no"), field, t))
+            or _english.get((None, field, t)))
+
+
+def quest_name(q):
+    """The quest's name for lists and titles, in the picked language where
+    there is one."""
+    here = q.langs.index(lang.CODE) if lang.CODE in q.langs else 0
+    return (english(q, "name") or q.get_string("name", here)
+            or q.get_string("name"))
 
 
 def equip_name(etype, eid):
     if not eid:
-        return "(none)"
+        return T("(none)")
     names = EQUIP_NAMES.get(etype)
     if names is None:
-        return f"type {etype} #{eid}"
+        return T("type {0} #{1}", etype, eid)
     return names[eid] if 0 <= eid < len(names) else f"#{eid}"
 
 
 def equip_choices(etype):
     """[(id, name)] for a picker: the game's DUMMY slots and its display
     copies of DLC names are left out."""
-    out = [(0, "(none)")]
+    out = [(0, T("(none)"))]
     for i, n in enumerate(EQUIP_NAMES.get(etype, [])):
         if i and n not in ("DUMMY", "") and "(dup of" not in n \
                 and not n.startswith("(None"):
@@ -950,8 +1088,8 @@ def equip_choices(etype):
 
 def charm_skill_name(i):
     if not i:
-        return "(none)"
-    return CHARM_SKILLS[i] if 0 <= i < len(CHARM_SKILLS) else f"skill #{i}"
+        return T("(none)")
+    return CHARM_SKILLS[i] if 0 <= i < len(CHARM_SKILLS) else T("skill #{0}", i)
 
 
 def arena_kind(quest_no):
@@ -967,8 +1105,8 @@ def clock(seconds):
 
 def arena_set_summary(gear):
     t, i = gear["equip"][0]
-    return (f"{EQUIP_TYPES.get(t, 'no weapon')}: {equip_name(t, i)}"
-            if i else "no weapon")
+    return (f"{EQUIP_TYPES.get(t, T('no weapon'))}: {equip_name(t, i)}"
+            if i else T("no weapon"))
 
 
 def arena_pack_problem(quest_no, pack):
@@ -977,12 +1115,13 @@ def arena_pack_problem(quest_no, pack):
     if not pack:
         return []
     if quest_no in GRUDGE_LISTED:
-        return [f"Grudge Matches (60000–60011) always come from the base "
-                f"game files, so #{quest_no} in {pack} won't show up in the "
-                f"game"]
+        return [T("Grudge Matches (60000–60011) always come from the base "
+                  "game files, so #{0} in {1} won't show up in the game",
+                  quest_no, pack)]
     if quest_no in CHALLENGE_LISTED and pack.lower() != CHALLENGE_PACK:
-        return [f"Challenge Quests are read from the {CHALLENGE_PACK} pack, "
-                f"so #{quest_no} in {pack} won't show up in the game"]
+        return [T("Challenge Quests are read from the {0} pack, so #{1} in "
+                  "{2} won't show up in the game",
+                  CHALLENGE_PACK, quest_no, pack)]
     return []
 
 
@@ -997,16 +1136,18 @@ def pack_problem(quest_no, pack):
         return arena
     p = pack.lower()
     if p == CHALLENGE_PACK:
-        return [f"{CHALLENGE_PACK} only feeds the Arena's Challenge list "
-                f"(61000–61009), so #{quest_no} won't show up; event quests "
-                f"go in quest1, quest2 or quest3"]
+        return [T("{0} only feeds the Arena's Challenge list (61000–61009), "
+                  "so #{1} won't show up; event quests go in quest1, quest2 "
+                  "or quest3",
+                  CHALLENGE_PACK, quest_no)]
     return []
 
 
 def copy_problem(pack, original):
     """Why nothing in a pack that is a renamed copy of `original` shows up."""
-    return (f"{pack} is a renamed copy of {original} (its header still says "
-            f"{original}), and the game skips the whole file")
+    return (T("{0} is a renamed copy of {1} (its header still says {2}), "
+              "and the game skips the whole file",
+              pack, original, original))
 
 
 def community_block(quest_no):
@@ -1028,35 +1169,38 @@ def arena_problems(q):
     filled = [i for i, g in enumerate(q.arena_sets)
               if any(v for p in g["equip"] for v in p)]
     if filled and not kind:
-        out.append(f"gear sets are filled in, but only Grudge Match "
-                   f"(60000-60999) and Challenge (61000-61999) quests hand "
-                   f"them out; #{no} is neither")
+        out.append(T("gear sets are filled in, but only Grudge Match "
+                     "(60000-60999) and Challenge (61000-61999) quests hand "
+                     "them out; #{0} is neither",
+                     no))
     if not kind:
         return out
     if no not in GRUDGE_LISTED and no not in CHALLENGE_LISTED:
-        out.append(f"the Arena Clerk only lists Grudge Matches 60000-60011 "
-                   f"and Challenge Quests 61000-61009, so #{no} won't show "
-                   f"up in the game")
+        out.append(T("the Arena Clerk only lists Grudge Matches 60000-60011 "
+                     "and Challenge Quests 61000-61009, so #{0} won't show "
+                     "up in the game",
+                     no))
     for i, g in enumerate(q.arena_sets, 1):
         t, wid = g["equip"][0]
         if not wid:
-            out.append(f"gear set {i} has no weapon")
+            out.append(T("gear set {0} has no weapon", i))
         elif t in BOWGUN_TYPES and not any(n for _, n in g["ammo"]):
-            out.append(f"gear set {i} is a bowgun with an empty ammo pouch")
+            out.append(T("gear set {0} is a bowgun with an empty ammo pouch", i))
         stacks = {}
         for item, num in g["pouch"]:
             if item and num:
                 stacks[item] = stacks.get(item, 0) + 1
         dup = [item_name(it) for it, c in stacks.items() if c > 1]
         if dup:
-            out.append(f"gear set {i} has {', '.join(dup)} in more than one "
-                       f"pouch slot; the game merges them into one stack, "
-                       f"capped at what the pouch can hold")
+            out.append(T("gear set {0} has {1} in more than one pouch slot; "
+                         "the game merges them into one stack, capped at "
+                         "what the pouch can hold",
+                         i, ', '.join(dup)))
     s, a = q.get("arena_time_s"), q.get("arena_time_a")
     if s and a and s >= a:
-        out.append(f"S rank time {clock(s)} isn't faster than A rank "
-                   f"{clock(a)}")
+        out.append(T("S rank time {0} isn't faster than A rank {1}", clock(s), clock(a)))
     if a and a > q.get("time_min") * 60:
-        out.append(f"A rank time {clock(a)} is longer than the "
-                   f"{q.get('time_min')}-minute time limit")
+        out.append(T("A rank time {0} is longer than the {1}-minute time "
+                     "limit",
+                     clock(a), q.get('time_min')))
     return out

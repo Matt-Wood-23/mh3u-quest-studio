@@ -22,6 +22,7 @@ import shutil
 import zlib
 from pathlib import Path
 
+from .lang import T
 from .quest_format import Quest
 
 HEADER = 0x28
@@ -49,8 +50,9 @@ def fit(data, size):
     if len(data) <= size:
         return data + bytes(size - len(data))
     if any(data[size:]):
-        raise PackError(f"quest record is {len(data.rstrip(b'\0'))} bytes, "
-                        f"larger than the {size}-byte slot — shorten the text")
+        raise PackError(T("quest record is {0} bytes, larger than the "
+                          "{1}-byte slot — shorten the text",
+                          len(data.rstrip(b'\0')), size))
     return data[:size]
 
 
@@ -59,8 +61,7 @@ class DlcPack:
         self.path = Path(path)
         self.data = bytearray(self.path.read_bytes())
         if len(self.data) < HEADER + SLOTS * SLOT:
-            raise PackError(f"{self.path.name}: {len(self.data)} bytes is too "
-                            f"small for a quest pack")
+            raise PackError(T("{0}: {1} bytes is too small for a quest pack", self.path.name, len(self.data)))
 
     def copied_from(self):
         """The pack this file is a renamed copy of, or None. Its header still
@@ -82,7 +83,7 @@ class DlcPack:
 
     def _off(self, i):
         if not 0 <= i < SLOTS:
-            raise PackError(f"slot {i} out of range")
+            raise PackError(T("slot {0} out of range", i))
         return HEADER + i * SLOT
 
     def has_quest(self, i):
@@ -99,7 +100,9 @@ class DlcPack:
         return bytes(self.data[o:o + DATA])
 
     def set_record(self, i, data):
-        Quest(data)                       # must still parse
+        if Quest(data).japanese:          # (parsing it checks it, too)
+            raise PackError(T("that is a quest of the Japanese game: the US and "
+                            "EU games would crash on it"))
         o = self._off(i)
         self.data[o:o + DATA] = fit(data, DATA)
 
@@ -146,10 +149,10 @@ class DlcPack:
         """Copy a slot from slot_bytes() into the first empty slot; returns
         that slot."""
         if len(raw) != SLOT or raw[:4] != b"QTDS":
-            raise PackError("not a quest slot")
+            raise PackError(T("not a quest slot"))
         empty = self.empty_slots()
         if not empty:
-            raise PackError(f"{self.path.name} has no empty slot")
+            raise PackError(T("{0} has no empty slot", self.path.name))
         o = self._off(empty[0])
         self.data[o:o + SLOT] = raw
         return empty[0]
@@ -165,7 +168,7 @@ class DlcPack:
         quest as the template: event records carry ~2 KB of data after the
         objectives that base-game quests don't have."""
         if self.has_quest(slot):
-            raise PackError(f"slot {slot + 1} is not empty")
+            raise PackError(T("slot {0} is not empty", slot + 1))
         q = Quest(template)
         q.set("quest_no", quest_no)
         self.set_record(slot, q.to_bytes())
@@ -194,7 +197,7 @@ class QuestFile:
         self.path = Path(path)
         self.data = self.path.read_bytes()
         if self.data[:4] != b"QTDS":
-            raise PackError(f"{self.path.name} is not a QTDS quest file")
+            raise PackError(T("{0} is not a QTDS quest file", self.path.name))
         self.size = len(self.data)
 
     def record(self, i=0):
