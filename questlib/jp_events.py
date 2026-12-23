@@ -129,7 +129,8 @@ class EventFolder:
             raise PackError(T("that is a quest of the US/EU game"))
         if len(data) > DATA:
             raise PackError(T("quest record is {0} bytes, larger than the "
-                              "{1} an event quest can have; shorten the text",
+                              "{1} an event quest can have; shorten the text "
+                              "or remove small monsters",
                               len(data), DATA))
         if rank_block(no) is None:
             raise PackError(T("#{0}: event quests of your own need a number "

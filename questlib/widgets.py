@@ -2530,6 +2530,8 @@ class QuestEditor(ttk.Frame):
             + ([T("the small monsters are placed for another map (Small monsters "
                 "tab: Remove all, then add new ones)")]
                if SM.off_map(q.placed, q.get("map")) else [])
+            + [GD.area_text(q.get("map"), a) + ": " + SM.area_full()
+               for a in SM.crowded(q.placed)]
             + q.reward_problems()
             + GD.text_problems(q) + GD.arena_problems(q)
             + GD.pack_problem(q.get("quest_no"), self.pack_name)

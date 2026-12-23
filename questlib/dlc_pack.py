@@ -51,7 +51,8 @@ def fit(data, size):
         return data + bytes(size - len(data))
     if any(data[size:]):
         raise PackError(T("quest record is {0} bytes, larger than the "
-                          "{1}-byte slot — shorten the text",
+                          "{1}-byte slot — shorten the text or "
+                          "remove small monsters",
                           len(data.rstrip(b'\0')), size))
     return data[:size]
 

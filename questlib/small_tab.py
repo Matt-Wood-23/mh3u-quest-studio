@@ -195,9 +195,16 @@ class SmallMonsterTab(ttk.Frame):
         return ([] if a is None or em is None else
                 SM.free_spots(self.current_map(), a, em, self.first))
 
+    def _left(self):
+        """How many more of the picked monster fit into the picked area."""
+        here = sum(m["Area"] == self._area() for m in self.first)
+        return max(0, min(len(self._free()), SM.MAX_AREA - here,
+                          SM.MAX_LINES - len(self.filler) - len(self.first)
+                          - len(self.later)))
+
     def _room(self):
         if self._em() is not None:
-            self.room.config(text=T("Room for {0} more {1} in this area.", len(self._free()), self.em_var.get()))
+            self.room.config(text=T("Room for {0} more {1} in this area.", self._left(), self.em_var.get()))
         else:
             self.room.config(text="")
 
@@ -209,10 +216,11 @@ class SmallMonsterTab(ttk.Frame):
         n = int(self.count_var.get())
         times = next(t for t in SM.TIMES
                      if SM.times_text(t) == self.times_var.get())
-        room = min(len(self._free()), SM.MAX_LINES - len(self.filler)
-                   - len(self.first) - len(self.later))
+        room = self._left()
         for s in self._free()[:min(n, room)]:
             self.first.append(SM.new_line(s, area, em, times))
+        full = sum(m["Area"] == area for m in self.first) >= SM.MAX_AREA
         self.refresh("" if n <= room else
-                     T("There was only room for {0}.", max(room, 0)))
+                     T("There was only room for {0}.", room)
+                     + (" " + SM.area_full() if full else ""))
         self._room()

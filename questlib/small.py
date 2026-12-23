@@ -15,6 +15,7 @@ from .quest_format import pack_placed, unpack_placed
 
 ENDLESS = 255
 MAX_LINES = 120             # the most any quest of the game has
+MAX_AREA = 12               # and in one area (its event and arena quests)
 ZAKO_PTR = 0x908            # ZakoDataPtr of every quest with a list, else 0
 TIMES = [1, 2, 3, 4, 5, 6, ENDLESS]
 NEAR = 100.0
@@ -69,6 +70,24 @@ def free_spots(quest_map, area, em, lines):
     """Places left in an area for this monster: where the game has it itself."""
     return [s for s in GD.SMALL_SPOTS.get(quest_map, {}).get(area, [])
             if em in s[6] and not _taken(s, lines, area)]
+
+
+def area_full():
+    return T("An area can have {0} small monsters at most, as in the game's "
+             "own quests.", MAX_AREA)
+
+
+def crowded(lines):
+    """Areas with more small monsters than any of the game's own quests has:
+    a quest made elsewhere. (New ones can't be added past MAX_AREA.)"""
+    _, first, later = split(lines)
+    out = set()
+    for ms in (first, later):
+        n = {}
+        for m in ms:
+            n[m["Area"]] = n.get(m["Area"], 0) + 1
+        out |= {a for a, k in n.items() if k > MAX_AREA}
+    return sorted(out)
 
 
 def new_line(spot, area, em, times):
